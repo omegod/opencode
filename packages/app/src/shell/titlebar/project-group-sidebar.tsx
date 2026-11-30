@@ -1,6 +1,7 @@
-import { createMemo, onCleanup, onMount } from "solid-js"
+import { createMemo, onCleanup, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Icon } from "@opencode/ui/icon"
+import { useAutomationSource } from "@/automations/source"
 import { useCommand } from "@/shell/commands/command"
 import { useSettingsCommand } from "@/settings/command"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -56,6 +57,7 @@ export function ProjectGroupSidebar(props: {
       <div class="flex w-full shrink-0 flex-col gap-1">
         <ProjectGroupSidebarHome onToggle={props.onHome} />
         <ProjectGroupSidebarSearch />
+        <ProjectGroupSidebarAutomations />
         <ProjectGroupSidebarNewSession onNew={props.onNewSession} />
         <ProjectGroupSidebarSettings />
       </div>
@@ -129,6 +131,41 @@ function ProjectGroupSidebarSearch() {
       <span class="min-w-0 truncate">{language.t("command.session.search")}</span>
       <span class="ms-auto min-w-0 truncate text-[11px] leading-text-compact text-v2-text-text-faint" aria-hidden="true">
         <bdi dir="ltr">{command.keybind("sessions.search")}</bdi>
+      </span>
+    </button>
+  )
+}
+
+function ProjectGroupSidebarAutomations() {
+  const layout = useLayout()
+  const command = useCommand()
+  const language = useLanguage()
+  const automations = useAutomationSource()
+
+  return (
+    <button
+      type="button"
+      data-titlebar-tab-action
+      data-action="vertical-tabs-automations"
+      data-state={layout.route().type === "automations" ? "pressed" : undefined}
+      class="group flex h-7 w-full shrink-0 items-center gap-1.5 rounded-[6px] ps-1.5 pe-2 text-[13px] leading-4 text-v2-text-text-base"
+      onClick={() => command.trigger("automations.open")}
+      aria-label={language.t("automations.title")}
+      aria-pressed={layout.route().type === "automations"}
+    >
+      <Icon name="clock" class="shrink-0" />
+      <span class="min-w-0 truncate">{language.t("automations.title")}</span>
+      <Show when={automations.active() > 0}>
+        <span class="ms-auto shrink-0 text-[11px] leading-text-compact text-v2-text-text-faint">
+          {automations.active()}
+        </span>
+      </Show>
+      <span
+        class="min-w-0 truncate text-[11px] leading-text-compact text-v2-text-text-faint"
+        classList={{ "ms-auto": automations.active() === 0 }}
+        aria-hidden="true"
+      >
+        <bdi dir="ltr">{command.keybind("automations.open")}</bdi>
       </span>
     </button>
   )
