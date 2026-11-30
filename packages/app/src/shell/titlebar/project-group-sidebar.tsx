@@ -56,9 +56,9 @@ export function ProjectGroupSidebar(props: {
     <div data-tab-grouped="true" class="flex min-h-0 flex-1 flex-col">
       <div class="flex w-full shrink-0 flex-col gap-1">
         <ProjectGroupSidebarHome onToggle={props.onHome} />
+        <ProjectGroupSidebarNewSession onNew={props.onNewSession} />
         <ProjectGroupSidebarSearch />
         <ProjectGroupSidebarAutomations />
-        <ProjectGroupSidebarNewSession onNew={props.onNewSession} />
         <ProjectGroupSidebarSettings />
       </div>
       <div class="h-4 w-full shrink-0" aria-hidden="true" />
