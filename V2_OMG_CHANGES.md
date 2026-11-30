@@ -1578,3 +1578,50 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
 ### 发布
 
 - 先创建 draft，上传并核对资产后再发布；Release/tag `v2.4.1-fork.1` 指向本节所在提交。
+
+## 60. 合并上游 v2.4.3 与 v2.4.3-fork.1 发布
+
+### 合并
+
+- 目标为上游 `v2.4.3` tag（`4e517ca498`），合并基 `698800f`（`v2.4.1` release 前置提交；上游 `v2.4.1` tag 未进入后续 tag 历史），带入 391 个上游提交。
+- 40 个冲突：33 个 `package.json`、`CHANGELOG.md`、`bun.lock` 和 5 个代码文件。
+- 版本文件与 `CHANGELOG` 取上游 `2.4.3`；`bun.lock` 取上游后运行 `bun install`，只补回 fork 的 `@dnd-kit/helpers@0.5.0`。
+- `packages/app/src/providers/connect/dialog.tsx`：采用上游 provider-connect 重构（`ConnectedModelPicker`、拆分后的 `ProviderPicker`），保留 fork 的自定义 OpenAI / Anthropic 提供商入口与编辑模式。
+- `packages/app/src/shell/titlebar/titlebar.tsx`：采用上游 Automations 按钮、`sessions-stack` 图标、自动分组 sections、Linux 侧栏菜单；保留 fork 经典按项目分组侧栏，并在分组侧栏新增 Automations 入口。
+- `packages/gui-plugins/src/browser/panel.tsx`：采用上游 `AddressField` / `BrowserNavigation` 抽取；保留 fork 的 macOS vibrancy 背景取色。
+- `packages/ui/src/theme/context.tsx`、`packages/ui/src/theme/v2/mapping.ts`：采用上游 11 个新主题与 WCAG 2.2 对比度校准；保留 fork 的 `oc-2-translucent` 主题与 user-message 配色 token。
+- 自动合并后补回 `packages/app/src/session/timeline/message-timeline.tsx` 的 `TextShimmer` import（上游新增用法，合并结果缺失 import）。
+- 补齐 Automations 的简体中文 50 个词条（`automations.*`），并本地化 `every` 触发的时长文本（如「每隔1小时」）；官方 zh 文案到位后整块替换。
+- 分组侧栏顺序调整为「首页 → 新建会话 → 搜索会话 → 自动化 → 设置」。
+
+### 验证
+
+- `bun run typecheck`：37/37 任务通过（app 2,565 文件、core 2,061、desktop 3,827 等）。
+- app i18n `language.test.ts`：3 pass。
+- `bun run check` 的 lint 仍受本机 Node 22.16 限制：oxlint 加载 `.ts` JS 插件报 `ERR_UNKNOWN_FILE_EXTENSION`，需 Node ≥ 24；typecheck 不受影响。
+
+### 构建
+
+- 内置 CLI：`packages/cli` 下 `OPENCODE_CHANNEL=latest OPENCODE_VERSION=2.4.3-fork.1 bun run build --single`，产物 `dist/cli-darwin-arm64/bin/opencode`，`--version` 输出 `opencode v2.4.3-fork.1`。
+- 桌面构建：`packages/desktop` 下 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.4.3-fork.1 bun run build`，从 `packages/cli/dist` 复制 CLI 到 `resources/opencode-cli`。
+- 打包：清空 `packages/desktop/dist/` 后 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.4.3-fork.1 bunx electron-builder --mac --arm64 --publish never --config electron-builder.local.ts`。
+
+### 核验
+
+- 应用 `CFBundleShortVersionString`、`CFBundleVersion` 与内置 `opencode-cli --version` 均为 `2.4.3-fork.1`。
+- fuse（local 配置）：`EnableCookieEncryption = Disabled`、`RunAsNode = Disabled`、`EnableNodeCliInspectArguments = Disabled`。
+- `app-update.yml`：`omegod/opencode`、`github`、`latest` 渠道。
+- `codesign --verify --deep --strict` 通过（`RedixDevCert`）；DMG `hdiutil verify` 通过。
+- 发布资产共 5 个：DMG、ZIP、两个 blockmap、`latest-mac.yml`。
+- 文件大小：ZIP 299,921,793 B，DMG 310,238,808 B。
+- SHA-256：
+  - DMG `1b5a2488855c15e2aee451d7e2baf1e789d1857e25e5cab247945b844f219fd0`
+  - ZIP `f59d7e1f353dd8c18d6c5e17f1383703bac468e4552333c9e5c412516c6b4339`
+  - `dmg.blockmap` `f9b5cdf95d91eb5d1396e74caf7a10a441c523c30a804d24a843479f85c0c63d`
+  - `zip.blockmap` `88f98cfb9ba7890e8b92a6251e015fab87e21626809b57c81c8e101f03e666d5`
+  - `latest-mac.yml` `e5f9b8783ad5a52582bcc7e2d41be2a8790ad81a6f458a42937fa466a3410555`
+- `latest-mac.yml` 的 SHA-512 与 ZIP / DMG 实际一致。
+
+### 发布
+
+- 先创建 draft，上传并核对资产后再发布；Release/tag `v2.4.3-fork.1` 指向本节所在提交。
