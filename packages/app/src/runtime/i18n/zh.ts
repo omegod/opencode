@@ -21,7 +21,7 @@ export const dict = {
   "automations.action.pause": "暂停",
   "automations.action.resume": "恢复",
   "automations.trigger.at": "仅一次，{{date}}",
-  "automations.trigger.every": "每 {{interval}}",
+  "automations.trigger.every": "每隔{{interval}}",
   "automations.trigger.daily": "每天 {{time}}",
   "automations.trigger.weekdays": "工作日 {{time}}",
   "automations.trigger.weekends": "周末 {{time}}",

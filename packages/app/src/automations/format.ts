@@ -1,5 +1,6 @@
 import type { AutomationInfo } from "@opencode/client/promise"
-import { Cron, Result } from "effect"
+import { durationMillis } from "@opencode/schema/automation"
+import { Cron, Option, Result } from "effect"
 import type { useLanguage } from "@/runtime/i18n/language"
 
 type Language = ReturnType<typeof useLanguage>
@@ -11,12 +12,33 @@ export function triggerLabel(row: AutomationInfo, language: Language) {
     case "at":
       return language.t("automations.trigger.at", { date: wallClock(trigger.at, row, language) })
     case "every":
-      return language.t("automations.trigger.every", { interval: trigger.every.replace(/^1 /, "") })
+      return language.t("automations.trigger.every", { interval: interval(trigger.every, language) })
     case "cron":
       return describeCron(trigger.cron, language) ?? trigger.cron
     case "event":
       return language.t("automations.trigger.event", { event: trigger.event, server: trigger.server })
   }
+}
+
+// The configured duration is an English DurationString; show its value and unit in the reader's locale.
+function interval(value: string, language: Language) {
+  const millis = Option.getOrUndefined(durationMillis(value))
+
+  if (millis === undefined) return value
+  const units = [
+    ["week", 604_800_000],
+    ["day", 86_400_000],
+    ["hour", 3_600_000],
+    ["minute", 60_000],
+    ["second", 1_000],
+  ] as const
+  const unit = units.find(([, size]) => millis >= size && millis % size === 0)
+
+  if (!unit) return value
+
+  return new Intl.NumberFormat(language.intl(), { style: "unit", unit: unit[0], unitDisplay: "long" }).format(
+    millis / unit[1],
+  )
 }
 
 // Covers the shapes people ask for ("every weekday at 9"). Anything else keeps its cron text.
