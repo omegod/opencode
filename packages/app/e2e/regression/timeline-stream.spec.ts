@@ -848,6 +848,22 @@ test.describe("Working", () => {
     await expect(working.locator('[data-component="text-shimmer"]')).toHaveAttribute("aria-label", "Thinking")
     await expect(line).toHaveText("Reading the request.")
 
+    // The hidden live thought leaves no row gap on the last row, so the status line keeps only the lane's own space.
+    const extraGap = () =>
+      page.evaluate(() => {
+        const rows = [...document.querySelectorAll<HTMLElement>("[data-timeline-key]")]
+        const frame = rows.at(-1)!.querySelector<HTMLElement>("[data-timeline-row]")!
+        const lane = document.querySelector<HTMLElement>('[data-component="timeline-status-lane"]')!
+        const text = lane.querySelector<HTMLElement>('[data-component="session-working"]')!
+
+        return (
+          text.getBoundingClientRect().top -
+          (frame.getBoundingClientRect().bottom - parseFloat(getComputedStyle(frame).paddingBottom)) -
+          parseFloat(getComputedStyle(lane).paddingTop)
+        )
+      })
+    await expect.poll(extraGap).toBeLessThanOrEqual(1)
+
     await timeline.send(
       reasoningPartDelta(
         "prt_next_working_thought",

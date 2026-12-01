@@ -283,12 +283,10 @@ function MessageTimelineView(
     return laneGap(visibleRows(), active, messageByID())
   })
 
-  // Stable wrapper for the virtualizer: it only reads these fields, and each accessor stays reactive. Row
-  // rendering below still uses the original projection so user runs, patch groups and disclosures keep their
-  // existing identities.
+  // The projection the timeline draws: the virtualizer and the row renderers read the same rows, each accessor stays
+  // reactive, and a hidden live thought leaves neither its row nor the gap below its neighbour.
   const presentationProjection = {
-    activeMessageID: projection.activeMessageID,
-    messageByID: projection.messageByID,
+    ...projection,
     messageLastRowIndex: visibleMessageLastRowIndex,
     messageRowIndex: visibleMessageRowIndex,
     rowByKey: visibleRowByKey,
@@ -424,7 +422,7 @@ function MessageTimelineView(
     foldUserMessages: settings.general.foldUserMessages,
     sessionID: () => sessionID()!,
     status: sessionStatus,
-    projection,
+    projection: presentationProjection,
     presentation: (message: SessionMessageUser) => {
       const value = readPromptPresentation(message.metadata)
       const parsed = value ? undefined : parseCommentNote(message.text)

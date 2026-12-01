@@ -1625,3 +1625,26 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
 ### 发布
 
 - 先创建 draft，上传并核对资产后再发布；Release/tag `v2.4.3-fork.1` 指向本节所在提交。
+
+## 61. New timeline：思考中时「已运行」组底部多出间距
+
+### 现象
+
+- New timeline（`newTimeline: true`，`thinking` 为 grouped + collapsed）在底部出现「思考中 · 最新行」时，「已运行 n 条命令」组（或其所在的最后一条可见行）与状态行之间多出一段 `padding-bottom`；不思考时正常。
+
+### 根因
+
+- fork 在展示层用 `hiddenThoughtRow` 过滤 live `Thinking` 行，virtualizer 与 `StatusLane` 的 `laneGap` 都读 `visibleRows`，所以过滤生效。
+- 但 `rowInput.projection` 仍是原始 projection，`createNextTimelineRowRenderer` 的 `timelineGaps(input.projection.rows())` / `following()` 仍认为隐藏行存在，把它的 gap 记到上一行（工具组行或 `TurnGap`）。
+- 上一行于是拿到 `data-timeline-gap`（16px/32px `padding-bottom`），`StatusLane` 又按 `laneGap` 加了 `padding-top`，两段叠加。
+
+### 修复
+
+- `presentationProjection` 改为 `{ ...projection, rows: visibleRows, messageRowIndex / messageLastRowIndex / rowByKey: visible* }`，同时传给 `createTimelineVirtualizer` 和 `rowInput.projection`；行渲染器与 virtualizer 读同一份展示行，隐藏行不再留下 gap。
+
+### 验证
+
+- `packages/app`：`timeline-stream.spec.ts -g Working` 15/15；`timeline-geometry.spec.ts` 18/18。
+- 新增回归断言（New timeline Working 用例）：最后一行内容底到状态行的距离只含 lane 自身 `padding-top`。回退修复后该用例失败（多 32px），修复后通过。
+- `packages/app` `bun typecheck`、根 `bun run check` 37/37 通过。
+- 完整 `timeline-stream.spec.ts` / `timeline-history.spec.ts` 另有 4 个与本节无关的既有失败（notices ownerWarnings、presets、history 两例）；回退本节修复后同样失败。
