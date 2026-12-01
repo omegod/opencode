@@ -1648,3 +1648,19 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
 - 新增回归断言（New timeline Working 用例）：最后一行内容底到状态行的距离只含 lane 自身 `padding-top`。回退修复后该用例失败（多 32px），修复后通过。
 - `packages/app` `bun typecheck`、根 `bun run check` 37/37 通过。
 - 完整 `timeline-stream.spec.ts` / `timeline-history.spec.ts` 另有 4 个与本节无关的既有失败（notices ownerWarnings、presets、history 两例）；回退本节修复后同样失败。
+
+### 构建与发布
+
+- 内置 CLI：`packages/cli` 下 `OPENCODE_CHANNEL=latest OPENCODE_VERSION=2.4.3-fork.2 bun run build --single`，`--version` 输出 `opencode v2.4.3-fork.2`。
+- 桌面构建：`packages/desktop` 下 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.4.3-fork.2 bun run build`；`script/make-latest-mac-yml.ts` 生成 `latest-mac.yml`。
+- 打包：清空 `packages/desktop/dist/` 后 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.4.3-fork.2 bunx electron-builder --mac --arm64 --publish never --config electron-builder.local.ts`。
+- 应用 `CFBundleShortVersionString`、`CFBundleVersion` 与内置 `opencode-cli --version` 均为 `2.4.3-fork.2`；`app-update.yml` 为 `omegod/opencode`、`github`、`latest`。
+- `codesign --verify --deep --strict` 通过（`RedixDevCert`）；DMG `hdiutil verify` 通过；`latest-mac.yml` 的 SHA-512 与 ZIP / DMG 实际一致。
+- 资产：DMG 310,237,662 B；DMG blockmap 320,998 B；ZIP 299,917,329 B；ZIP blockmap 315,149 B；`latest-mac.yml` 525 B。
+- SHA-256：
+  - DMG `8f7d7c94c2dcd63179093e7caafc058ccc04a4244a241cf5e57ce4d22375e0f8`
+  - DMG blockmap `d1e4908a32cd21960c2e69b19fdc7bfbdbd8e891d1510889192751ea64fdf479`
+  - ZIP `8aa50c131ebb827b2a265226921607fe30c25f05ed68639b713600f29eae21a2`
+  - ZIP blockmap `133317fbdc2b3c3df1795761cc016b59f7f0da9d967047218ea66af425f25588`
+  - `latest-mac.yml` `d90189e153fd67d74a4e8993ac903dffd67b035c47e123a02488203b3090ae13`
+- Release/tag `v2.4.3-fork.2` 指向本节所在提交。
