@@ -1664,3 +1664,65 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
   - ZIP blockmap `133317fbdc2b3c3df1795761cc016b59f7f0da9d967047218ea66af425f25588`
   - `latest-mac.yml` `d90189e153fd67d74a4e8993ac903dffd67b035c47e123a02488203b3090ae13`
 - Release/tag `v2.4.3-fork.2` 指向本节所在提交。
+
+## 62. 合并上游 v2.4.4 / v2.4.5
+
+### 合并
+
+- 目标为上游 `v2.4.5` tag（`891bb1ba27`），合并基 `45b0c952cf`（`v2.4.2` 后的 release 前置提交）；一次性带入 `v2.4.3 → v2.4.5` 之间的 436 个上游提交（`v2.4.4` 的 228 个、`v2.4.5` 的 209 个，含各自的 release 提交）。
+- 合并提交 `6c5073969c`（父提交 `4566c0771f` + `891bb1ba27`），2,549 个文件，+133,350 / −58,085。
+- 50 个冲突：
+  - 33 个 `package.json`：全部取上游 `2.4.5`；fork 对版本号零定制，仓库版本继续跟随官方。
+  - `bun.lock`：先取上游，再运行 `bun install`，只补回 fork 的 `@dnd-kit/helpers@0.5.0`（`packages/app` 与 lock 各一处）。
+  - `CHANGELOG.md`：取上游（上游 `v2.4.5` 条目里混入了一段 release review 文本，属上游原样，未改动）。
+  - `packages/app/src/providers/connect/dialog.tsx`、`.../settings/providers/providers.tsx`、`.../providers/models/provider-group.tsx`：采用上游 `v2.4.5` 的 Console 托管提供商改动（`workspaceOwned`、扁平 workspace 列表、`!workspaceOwned` 行），同时保留 fork 的「自定义 OpenAI / Anthropic 提供商」入口与编辑模式。`ProviderModelIcon` 恢复为模块私有（`CONSOLE_GROUP_KEY` 已无引用）。
+  - `packages/app/src/shell/titlebar/titlebar.tsx`：采用上游 New navigation 的 `navigationSessions` / `NavigationSessions` / `NavigationTabs` 分支与 `data-has-action` 条件；保留 fork 的经典按项目分组侧栏 `ProjectGroupSidebar`，并把它保留在「未启用 New navigation」的 fallback 分支里；`headerAction()`（fork 的 `!groupedSidebar()` 判定）与上游 `!navigationSessions()` 合并为同一条件。
+  - `packages/app/e2e/regression/tabs.spec.ts`：只有一处空行冲突，取上游。
+  - `packages/client/src/effect/api/api.ts`、`src/effect/generated/client.ts`、`src/promise/generated/{client,types}.ts`：`Config.Patch` 同时保留 fork 的 `provider` 与上游 `v2.4.4` 新增的 `agents.title.model`；随后在 `packages/client` 重新运行 `bun run generate`，生成文件与两者并存一致（`check:generated` exit 0）。
+  - `packages/core/src/config.ts`：上游把 `config.update` 的写盘收敛成 `applyPatch()`。保留上游结构，把 fork 的逐条 `provider` 编辑并入 `applyPatch`：shell → agents.title.model → 逐个 provider 依次 `editConfigJson`（jsonc-parser 不接受同时命中同一对象的多个 edit）。
+  - `packages/schema/src/config.ts`：`Config.Patch` 同时保留 `provider`（fork）与 `agents`（上游）。
+  - `packages/desktop/electron-builder.config.ts`：beta 渠道跟随上游删除 `publish`；prod 渠道保留 fork 的 `{ provider: "github", owner: "omegod", repo: "opencode", channel: "latest" }`，不使用上游的 `updateFeed("latest")`。
+  - `packages/gui-plugins/src/pairing/index.ts` 与 `README.md`：采用上游新增的 `stores.address`，同时保留 fork 的 `i18n.zh`。
+- 自动合并后补回：
+  - `packages/app/src/automations/source.ts`：上游 `v2.4.5` 删掉了 `active` 计数，fork 的分组侧栏「自动化」入口仍在读它，补回 `active` memo。
+  - `packages/app/src/providers/credentials/form.ts`、`dialog.tsx`、`form-select.tsx`：上游已删除整套 `providers/credentials/`，fork 的自定义提供商表单需要这些文件；保留并适配到新类型（`ExistingProvider` 直接取 `ConfigEntry` 的 provider 类型，`FormSelect` 改为泛型，`JSON.parse` 改用 `Schema.decodeUnknownOption`，`as Protocol` 断言随泛型消失）。
+  - `packages/app/src/providers/catalog/console.ts`、`console-settle.ts`、`settle-machine*`、`console.test.ts`：上游删除（Console 托管改为 integration 驱动），fork 的分组侧栏与提供商设置已不引用，随上游删除。
+  - `packages/app/src/settings/providers/providers.tsx`：删除配置型提供商时改用 `formatServerError`（新 lint 规则不允许 `unknown` 参数）。
+
+### 上游内容
+
+- **v2.4.4（2026-12-02）**
+  - Core：默认启用 models.dev 的推荐 API（移除 `recommended_api` flag）；`experimental.tool.auto` / `experimental.permission.save` 托管策略；shell 输出超长时保留首尾并改字段 `outputPath → fullOutputPath`；OpenRouter 按账号偏好过滤模型、ChatGPT 登录模型/速度；Gemini/DeepSeek 默认头超时提升到 10 分钟；移除 GitLab/xAI/DigitalOcean 登录时撤销 OAuth token；`session.http.request` hook 可直接返回 `event.response`；MCP 技能默认免审批运行；`opencode machine update`；工作区沙箱更严格、按平台处理路径大小写；bundled ripgrep 升到 15.2.0；Blob API 增加 SHA-256 去重；`mcp_resilience` 与 Code Mode 持久化进入实验 flag。
+  - Core 修复：Anthropic fallback / compaction 的 token 计数；MCP 会话过期重连时重试在途调用；`content-filter` 交给重试 hook、`sensitive_words_detected` 归入内容策略错误；Claude 额度重置时间按本地时区显示；并发编辑下的整文件写入串行化；权限拒绝原因穿透工具错误包装；归档会话的自动取消归档；loopback URL 识别（`localhost.`、未加括号 `::1`、`127.*`）、`opencode run` 管道 stdin 取消、Web UI CSP 允许 `blob:`。
+  - TUI：命令面板按会话 ID 跳转；`autoaccept` 与 `opencode run --auto` 尊重 `metadata.required`；配置变更后热重载 textarea 键位。
+  - Desktop：模型触发器用量徽标、模型选择器独立 Free 区、OpenCode 账号切换、Go 用量表、先登录的 Console 连接流程；拖拽开关模型可见性、批量启用/禁用、可配置标题生成模型；设置可弹出为独立窗口并跨窗同步，主题选择器改为可搜索的 5 色卡弹出层并实时预览，任意服务器可隐藏；跨服务器命令面板搜索、`opencode://session/<id>` 深链、Regenerate title、`/fork` 顶部「Full session」、固定 tab 右键 Close；Automations 详情面板重做、Browser 新标签页的会话链接与 GitHub PR 状态、文件查看器显示相对路径、OpenMono 升到 1.001。
+  - Desktop 修复：桌面禁用触屏 composer、Send 后 400ms 内的 Stop 不生效、非拉丁键盘布局回退物理键、浮层在拖拽区域上可点击；Recent/Favorites 过滤隐藏模型、Inbox 同步外部归档事件、按服务器记录 Inbox 截止点、去掉 `/btw` 的 5 分钟超时；prompt queue 显示引用与备注预览、不能保存的权限请求隐藏 Allow always、select/menu 的 SSR 渲染。
+- **v2.4.5（2026-12-04）**
+  - Core：MCP 连接断开后工具仍在、下次调用重连、首次启动失败重试、新会话直接用已保存的工具列表；缺失命令或 404/410 的服务器直接丢弃；移除 `mcp_resilience` flag。未配置默认模型时 `opencode run` / ACP / API 客户端沿用最近一次会话的模型。bundled ripgrep 16.0.0 并加入 shell `PATH`。无签名 thinking 的 Anthropic 兼容端点（GLM、DeepSeek 等）跨轮保留 thinking，被拒绝时重试一次，新增 `compatibility.requireSignature`。Code Mode catalog 列出命名空间与固定工具。
+  - Core 修复：一批 MCP 重连与登录问题（"no valid session ID"、token 刷新后 401、过早刷新导致登出、跨进程登录、stdio 关闭挂起、重连后重发工具调用、等待 deadline 丢回复）；拒绝权限后干净结束、失败工具调用停止并行兄弟、中断/损坏的 provider 流不再留下未关闭的 step；重启恢复 turn 时排队提示词保持排队、移动空闲会话不再唤醒、删除/移动会话取消待处理表单与权限；revert 后重建摘要、手动重命名覆盖标题再生成、中途加载的会话显示已流式文本；shell 工具把 `cwd` 当 `workdir`、patch 工具保留末尾空行；worktree 刷新/删除在项目 checkout 丢失时可用、启动命令失败回滚；无 `baseURL` 的 OpenAI 兼容 provider 对图像/嵌入/决策模型报配置错误；自动化调度器在存储失败后继续运行；`~/.config/opencode/.opencode` 会被加载；Code Mode `// @input:` 接受宽松空格与无引号/双引号标签；SAP AI Core 接受两个包名。
+  - TUI：`-p` 作为 `--prompt` 简写；`opencode api` 流式输出并在 `head` 处干净退出；mermaid 按 markdown 宽度适配；Markdown 数学公式渲染（`$…$`、`\(…\)` 行内，`\[…\]` 展示），插件可用 `context.markdown.registerInlineMathRenderer` 提供行内渲染器；`@file#7` 只附第 7 行，`@file#7-` 才是到文件末尾；redo 清掉 undo 恢复的提示词、单次 Esc 不再预置下一次运行的中断、WSL 里粘贴的 Windows 路径能附上文件；`opencode serve --port` 越界端口给出明确错误。
+  - Desktop：New question UI 默认开启（点击、数字键或输入作答，支持 Markdown，发送前校验答案），可在 Settings > Experimental 关闭；模型选择器与提供商设置按 Console 发送的名称平铺展示 OpenCode workspace provider；Automations 列表可直接 Run now、配对设备时可编辑配对地址、悬停响应时长可看发送时间；新增关闭自动检查更新的设置、Linux 默认开启平滑滚动；屏幕阅读器可用 composer 建议；修正韩语翻译。修复：登录 OpenCode 不再等 10 秒或显示模型仍在加载；Windows 已暂存的更新不再每次启动解包、增量更新正确下载；长权限列表可滚动、新权限请求不再顶掉屏幕上的那个；Office 富文本粘贴为纯文本、竖向 tab 侧栏记住宽度、Inbox 不再加载已归档会话；catalog 读取超时后重试、创建失败的会话被清理、部分小时分钟列表的 cron 描述正确。
+  - SDK：服务端插件可用 `session.form` 读/建/答/取消会话表单；实验性 `client.experimental.automation.run` 与 blob 列表 `mime` 过滤；实验性 push 回调接受任意 https relay（移除 SDK 的 `experimental.push.relays` 与 `OPENCODE_EXPERIMENTAL_PUSH_RELAYS`）；重复权限 ID 返回 409、导入已存在 message ID 的会话返回 409；客户端在 stderr 保持打开时也报告启动失败。
+
+### 冲突策略
+
+- 版本与依赖文件（`package.json` × 33、`bun.lock`、`CHANGELOG.md`）一律跟随上游，`bun.lock` 事后补 `@dnd-kit/helpers`。
+- fork 功能文件（分组侧栏、`session-working`、OpenCode2 主题、`electron-builder.local.ts`、`omegod` 更新源、`Config.Patch.provider`）逐块人工合并，不整体 `--ours`/`--theirs`。
+- 上游删除、但 fork 仍在用的文件（`providers/credentials/*`、`automations/source.ts` 的 `active`）补回并适配新类型/新 lint 规则。
+- 上游删除且 fork 已不再引用的文件（`providers/catalog/console*`、`console-settle`、`settle-machine*`）随上游删除。
+
+### 验证
+
+- Node 24 + Bun 1.4.4：根 `bun run check` 37/37 通过（app 2,624 文件、core 2,089、desktop 3,889 等）。
+- `packages/client` `bun run check:generated` exit 0（`provider` + `agents` 两个补丁字段同时生成）。
+- 根 `bun run lint:changed`：0 problem；`bun run lint:changed --committed`（pre-push 同款）0 problem。过程中按新 oxlint 规则调整了 fork 代码：`require-safety-comment-for-type-assertion`、`no-conditional-empty-object-spread`、`no-runtime-typeof`、`no-unknown-parameters`、`no-unsafe-dictionary-type`、`prefer-effect-match` 等。
+- `packages/app` `bun run test:unit`：3,170 pass / 0 fail（313 files）；`bun run test:browser`：394 pass / 0 fail。
+- `packages/desktop` `bun test`：591 pass / 7 skip / 2 fail，失败项为 `channel identity for beta/prod`——测试断言上游 `opencode.ai` 更新 feed，fork 的 prod 一直指向 `omegod`，该失败在合并前基线（`4566c0771f` + 同一 `node_modules`）同样存在。
+- e2e（本地 macOS、Chromium）：
+  - `tabs.spec.ts`：86 pass / 9 fail。失败项为本地平台差异，且已用 `4566c0771f` 干净 worktree 复现：`Control+Alt+Arrow` 横向切换（4 项，本机 `mod` 走 `⌘`）、键位标签 `⌃`/`⌥` vs `Ctrl`/`Alt`（2 项）、移动端抽屉未读点（2 项）、settings `Control+,`（1 项，下条）。
+  - `settings.spec.ts`：74 pass / 7 fail，全部为本地 macOS 键位差异（`⌘,`、`⌃T`、`Ctrl+` 标签）与 `Background activity` 行在设置页找不到——后者在合并前 `4566c0771f` worktree 同样失败。
+  - `timeline-stream.spec.ts`：63 pass / 2 fail，`static projection › renders current protocol notices in CLI order`（`createRoot` 外部计算告警）与 `changes timeline presets and saves custom thinking details`（`Control+,` 打不开设置）均为既有失败。
+  - `timeline-geometry.spec.ts`：18/18；`session-timeline-accessibility.spec.ts` + `patch-sticky-header.spec.ts`：34/34。
+  - `timeline-history.spec.ts`：单 worker 13 pass / 2 fail（`paging to the start`、`message hash ... in step`），失败随并发度变化，属既有 flake；`@pierre/diffs` worker 的 `Theme "pierre-dark" has not been resolved` 是本机既有问题。
+  - `tabs.spec.ts -g "grouped sidebar"`：8/8，fork 分组侧栏功能完整。
+- 仓库版本为官方 `2.4.5`；本轮未打包，安装包版本待发布时再定。
