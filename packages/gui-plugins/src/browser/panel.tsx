@@ -146,6 +146,7 @@ export default function SessionBrowserPane(props: {
 
     return root ? getComputedStyle(root).backgroundColor : undefined
   })
+
   const command = (action: Browser.Action) => props.model.command(props.session, action)
   const profile = plugin.use(BrowserProfile)
   const fileSource = plugin.use(FileSource)

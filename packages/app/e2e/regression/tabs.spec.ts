@@ -334,6 +334,7 @@ for (const [tabLayout, direction, label] of [
     await tabB.click({ button: "right" })
     await expect(menu.getByRole("menuitem")).toHaveText([
       "Rename",
+      "Regenerate title",
       "Copy",
       "Export…",
       "Close tab",
@@ -787,6 +788,7 @@ test("an unread tab whose run failed shows the failed dot, as the inbox does", a
   await tab(c.id).locator("[data-titlebar-tab-link]").click({ button: "right" })
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "Rename",
+    "Regenerate title",
     "Mark as unread",
     "Copy",
     "Export…",
@@ -1588,8 +1590,10 @@ test("grouped sidebar splits projects per server and keeps drag order inside a s
   // Global sortable indices used to repeat per server; this drag was a no-op before the split.
   const group = (title: string) =>
     sidebar.locator('[data-slot="tab-group"]').filter({ has: page.getByText(title, { exact: true }) })
+
   const source = await group("Alpha").locator('[data-slot="tab-group-header"]').boundingBox()
   const target = await group("Beta").locator('[data-slot="tab-group-header"]').boundingBox()
+
   if (!source || !target) throw new Error("grouped project headers have no bounding boxes")
   await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
   await page.mouse.down()
@@ -1600,6 +1604,7 @@ test("grouped sidebar splits projects per server and keeps drag order inside a s
 
 test("grouped sidebar keeps a starting session title inside the row indent", async ({ page }) => {
   const settledID = "ses_grouped_settled"
+
   const view = await openDraft(page, {
     name: "GroupedPending",
     sessions: [{ id: settledID, title: "Settled session" }],
@@ -1613,17 +1618,22 @@ test("grouped sidebar keeps a starting session title inside the row indent", asy
   await page.locator('[data-action="composer-submit"]').click()
 
   await expect.poll(() => held.requests.length).toBe(1)
+  // SAFETY: the app posts the created session's payload, so the held request body carries its id.
   const created = (held.requests[0]!.postDataJSON() as { id: string }).id
   const sidebar = page.locator('[data-slot="vertical-tabs-sidebar"]')
+
   const pendingTitle = sidebar.locator(
     `[data-grouped-tab-link][href="${sessionHref(created)}"] [data-grouped-tab-title]`,
   )
+
   const settledTitle = sidebar.locator(
     `[data-grouped-tab-link][href="${sessionHref(settledID)}"] [data-grouped-tab-title]`,
   )
+
   await expect(pendingTitle).toHaveText("Session")
 
   const [pendingBox, settledBox] = await Promise.all([pendingTitle.boundingBox(), settledTitle.boundingBox()])
+
   if (!pendingBox || !settledBox) throw new Error("grouped session titles have no bounding boxes")
   // The pending row used to keep an in-flow avatar slot, pushing its title right until the session
   // loaded. It now uses the reserved running-indicator groove.
@@ -2870,7 +2880,38 @@ test("archiving the open inbox session opens the row below it, not the next tab"
   await expect(row(first)).toHaveAttribute("data-state", "active")
 })
 
-test("the inbox lists archived sessions in a collapsed section and pins sessions at the top of Recent", async ({ page }) => {
+test("the inbox index asks the server for unarchived sessions only", async ({ page }) => {
+  await mockWorkspace(page, {
+    name: "UnarchivedInbox",
+    sessions: [{ id: "ses_unarchived", title: "Unarchived inbox session", time: { created: T0, updated: T0 } }],
+    seed: {
+      settings: { appearance: { tabLayout: "inbox" } },
+      tabs: [],
+    },
+  })
+
+  // Archived sessions updated more recently would otherwise fill the page and push unarchived ones out of Recent.
+  const index = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+
+    return (
+      request.method() === "GET" &&
+      url.pathname === "/api/session" &&
+      url.searchParams.get("parentID") === "null" &&
+      url.searchParams.get("limit") === "50" &&
+      url.searchParams.get("archived") !== "true"
+    )
+  })
+
+  await page.goto("/")
+
+  expect(new URL((await index).url()).searchParams.get("archived")).toBe("false")
+  await expect(page.locator('[data-slot="sidebar-inbox-item"]')).toHaveText([/Unarchived inbox session/])
+})
+
+test("the inbox lists archived sessions in a collapsed section and pins sessions at the top of Recent", async ({
+  page,
+}) => {
   await page.clock.install({ time: T0 + 41 * 60_000 })
   await mockWorkspace(page, {
     name: "ArchivedInbox",
@@ -2915,6 +2956,7 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
   await rows.filter({ hasText: "Older inbox session" }).click({ button: "right" })
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "Rename",
+    "Regenerate title",
     "Pin",
     "Mark as read",
     "Copy",
@@ -2946,6 +2988,62 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
   await page.getByRole("menuitem", { name: "Unpin", exact: true }).click()
   await expect(pin).toHaveCount(0)
   await expect(recent).toHaveText([/Active inbox session/, /Older inbox session/])
+})
+
+test("opening an archived session peeks it under collapsed Archived instead of lifting it to the top", async ({
+  page,
+}) => {
+  await page.clock.install({ time: T0 + 41 * 60_000 })
+  await openSession(page, {
+    name: "ArchivedPeek",
+    sessions: [
+      {
+        id: "ses_peek_archived_selected",
+        title: "Selected archived session",
+        time: { created: T0 - 100, updated: T0 - 50, idle: T0 - 50, viewed: T0 - 50, archived: T0 + 10 },
+      },
+      {
+        id: "ses_peek_active",
+        title: "Active inbox session",
+        time: { created: T0, updated: T0, idle: T0, viewed: T0 },
+      },
+      {
+        id: "ses_peek_archived_other",
+        title: "Other archived session",
+        time: { created: T0 - 200, updated: T0 - 150, idle: T0 - 150, viewed: T0 - 150, archived: T0 + 20 },
+      },
+    ],
+    seed: {
+      settings: { appearance: { tabLayout: "inbox" } },
+      tabs: [],
+      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true, archivedExpanded: false } },
+    },
+  })
+
+  const inbox = page.locator('[data-slot="sidebar-inbox"]')
+  const rows = inbox.locator('[data-slot="sidebar-inbox-item"]')
+  const archivedGroup = inbox.getByRole("group", { name: "Archived", exact: true })
+  const archivedToggle = archivedGroup.getByRole("button", { name: "Archived", exact: true })
+  const archivedRows = archivedGroup.locator('[data-slot="sidebar-inbox-item"]')
+
+  await expect(archivedToggle).toHaveAttribute("aria-expanded", "false")
+  await expect(rows).toHaveText([/Active inbox session/, /Selected archived session/])
+  await expect(archivedRows).toHaveText([/Selected archived session/])
+  await expect(archivedRows.first()).toHaveAttribute("data-state", "active")
+
+  await archivedToggle.click()
+  await expect(archivedToggle).toHaveAttribute("aria-expanded", "true")
+  await expect(archivedRows).toHaveText([/Other archived session/, /Selected archived session/])
+  await expect(archivedRows.filter({ hasText: "Selected archived session" })).toHaveAttribute("data-state", "active")
+
+  await archivedToggle.click()
+  await expect(archivedToggle).toHaveAttribute("aria-expanded", "false")
+  await expect(archivedRows).toHaveText([/Selected archived session/])
+  await expect(archivedRows.first()).toHaveAttribute("data-state", "active")
+
+  await rows.filter({ hasText: "Active inbox session" }).click()
+  await expect(archivedRows).toHaveCount(0)
+  await expect(rows).toHaveText([/Active inbox session/])
 })
 
 test("an archived session that asks a question joins Needs attention and goes back to Archived once answered", async ({
@@ -3118,7 +3216,10 @@ test("the inbox list's own menu moves Working between the bottom shelf and above
   ])
 
   // A card's own menu stays the card's.
-  await list.locator('[data-slot="sidebar-inbox-item"]').filter({ hasText: "Read inbox session" }).click({ button: "right" })
+  await list
+    .locator('[data-slot="sidebar-inbox-item"]')
+    .filter({ hasText: "Read inbox session" })
+    .click({ button: "right" })
   await expect(page.getByRole("menuitemradio")).toHaveCount(0)
   await page.keyboard.press("Escape")
 
@@ -3665,6 +3766,7 @@ test("tab groups reorder without color drift, collapse and auto-expand on naviga
   const sidebar = page.locator('[data-slot="vertical-tabs-sidebar"]')
   const localHeader = sidebar.locator(`[data-tab-group-header][data-group-key="server:${SERVER}"]`)
   const remoteHeader = sidebar.locator(`[data-tab-group-header][data-group-key="server:${REMOTE_SERVER}"]`)
+
   const remoteTab = sidebar.locator(
     `[data-titlebar-tab-slot]:has(a[href="${sessionHref(remoteOne.id, REMOTE_SERVER)}"])`,
   )

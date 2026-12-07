@@ -13,9 +13,13 @@ import "./session-working.css"
 // Roll timing follows the ZCode reasoning summary: one line plays for a transition plus a hold,
 // a blocked main thread skips the lines it queued up instead of replaying stale thoughts.
 const ROLL_TRANSITION_MS = 300
+
 const ROLL_HOLD_MS = 500
+
 const ROLL_TOTAL_MS = ROLL_TRANSITION_MS + ROLL_HOLD_MS
+
 const ROLL_TIMER_DRIFT_SKIP_MS = 250
+
 const ROLL_MAX_PENDING = 2
 
 type ThoughtLine = { key: number; text: string }
@@ -32,12 +36,15 @@ export function SessionWorking(props: {
     if (props.timelineDetail().thinking.placement !== "grouped") return undefined
 
     const active = props.projection.activeMessageID()
+
     if (!active) return undefined
 
     const assistant = props.projection.assistantMessagesByParent().get(active)?.at(-1)
+
     if (!assistant || assistant.time.completed !== undefined || assistant.error || assistant.retry) return undefined
 
     const content = assistant.content.at(-1)
+
     if (content?.type !== "reasoning" || content.time?.completed !== undefined) return undefined
 
     return content.text
@@ -92,6 +99,7 @@ function ThoughtSummary(props: { text: string }) {
     if (frame !== undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
+
       if (!viewport) return
       const rtl = getComputedStyle(viewport).direction === "rtl"
       viewport.scrollLeft = rtl ? -viewport.scrollWidth : viewport.scrollWidth
@@ -105,6 +113,7 @@ function ThoughtSummary(props: { text: string }) {
 
     if (reducedMotion()) {
       setState("leaving", undefined)
+
       return
     }
 
@@ -118,6 +127,7 @@ function ThoughtSummary(props: { text: string }) {
       const pending = performance.now() - expected > ROLL_TIMER_DRIFT_SKIP_MS ? queue.slice(-1) : queue.slice()
       queue = []
       const [next, ...rest] = pending
+
       if (!next) return
 
       queue = rest
@@ -130,12 +140,14 @@ function ThoughtSummary(props: { text: string }) {
       () => props.text,
       (text) => {
         const line = lastThoughtLine(text)
+
         if (!line) return
 
         // Growth inside the same line refreshes in place, so streamed tokens never replay the roll.
         if (state.current?.key === line.key) {
           setState("current", line)
           syncScroll()
+
           return
         }
 
@@ -145,11 +157,13 @@ function ThoughtSummary(props: { text: string }) {
           animating = false
           setState({ current: line, leaving: undefined })
           syncScroll()
+
           return
         }
 
         if (animating || queue.length > 0) {
           queue = enqueueThoughtLine(queue, line)
+
           return
         }
 
@@ -160,6 +174,7 @@ function ThoughtSummary(props: { text: string }) {
 
   onCleanup(() => {
     clearTimer()
+
     if (frame !== undefined) cancelAnimationFrame(frame)
   })
 
@@ -194,11 +209,14 @@ function ThoughtSummary(props: { text: string }) {
 // token O(tail) instead of re-splitting the whole thought.
 function lastThoughtLine(text: string): ThoughtLine | undefined {
   let end = text.length
+
   while (end > 0 && text[end - 1]!.trim() === "") end--
+
   if (end === 0) return undefined
 
   const start = text.lastIndexOf("\n", end - 1) + 1
   const line = text.slice(start, end).trim()
+
   if (!line) return undefined
 
   return { key: start, text: line }
@@ -206,6 +224,7 @@ function lastThoughtLine(text: string): ThoughtLine | undefined {
 
 function enqueueThoughtLine(queue: ThoughtLine[], line: ThoughtLine) {
   const existing = queue.findIndex((item) => item.key === line.key)
+
   if (existing >= 0) return queue.map((item, index) => (index === existing ? line : item))
 
   return queue.length === 0 ? [line] : [queue[0]!, line].slice(0, ROLL_MAX_PENDING)

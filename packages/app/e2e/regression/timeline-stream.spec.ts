@@ -862,6 +862,7 @@ test.describe("Working", () => {
           parseFloat(getComputedStyle(lane).paddingTop)
         )
       })
+
     await expect.poll(extraGap).toBeLessThanOrEqual(1)
 
     await timeline.send(
@@ -1757,7 +1758,7 @@ test.describe("compaction", () => {
       for (const [index, name] of names.entries()) {
         const outcome = outcomes[name]
         const compaction = compactions.nth(index)
-        await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
+        await expect(compaction.getByText("Session compaction started", { exact: true })).toHaveCount(0)
         await expect(compaction.getByText(outcome.label, { exact: true })).toBeVisible()
 
         for (const other of labels.filter((label) => label !== outcome.label))

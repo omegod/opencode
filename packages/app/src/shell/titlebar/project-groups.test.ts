@@ -10,14 +10,18 @@ import {
   projectSortableId,
 } from "./project-groups"
 
+// SAFETY: the brand only marks registry-built keys; these tests compare them as plain strings.
 const key = (value: string) => value as ServerConnection.Key
+
 const session = (server: string, sessionId: string): Tab => ({ type: "session", server: key(server), sessionId })
+
 const draft = (server: string, draftID: string, directory: string): Tab => ({
   type: "draft",
   draftID,
   server: key(server),
   directory,
 })
+
 const project = (worktree: string, name?: string): LocalProject => ({ worktree, name })
 
 describe("groupTabEntries", () => {
@@ -108,6 +112,7 @@ describe("projectSectionMoveIndex", () => {
     { server: key("remote"), project: "/c" },
     { server: key("remote"), project: "/d" },
   ]
+
   const local = ["/a", "/b"]
   const remote = ["/c", "/d"]
 

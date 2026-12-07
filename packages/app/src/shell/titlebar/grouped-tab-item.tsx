@@ -249,13 +249,16 @@ export function GroupedTabItem(props: {
   const sessionTime = () => {
     if (!props.showSessionTime) return
     const session = props.session
+
     if (!session) return
     const last = serverCtx()?.data.session.message.list(session.id).at(-1)
+
     const messageTime = last
       ? last.type === "assistant"
         ? (last.time.completed ?? last.time.created)
         : last.time.created
       : 0
+
     return Math.max(session.time.idle ?? 0, messageTime) || undefined
   }
 

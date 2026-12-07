@@ -1,14 +1,30 @@
+import type { ConfigEntry } from "@opencode/client/promise"
+import { Option, Schema } from "effect"
+
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
+
 const OPENAI_COMPATIBLE = "@ai-sdk/openai-compatible"
+
 const OPENAI_RESPONSES = "@ai-sdk/openai"
+
 // Bundled with Core, so an Anthropic-compatible provider never waits for an npm install.
 const ANTHROPIC_COMPATIBLE = "@opencode/ai/providers/anthropic-compatible"
+
 const TOKEN_COUNT = /^\d+$/
+
+const isString = Schema.is(Schema.String)
 
 // Mirrors the generated client's Config.Patch provider value type.
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 
+
 export type Protocol = "compatible" | "response" | "anthropic"
+
+const PROTOCOL_PACKAGES: Record<Protocol, string> = {
+  compatible: OPENAI_COMPATIBLE,
+  response: OPENAI_RESPONSES,
+  anthropic: ANTHROPIC_COMPATIBLE,
+}
 
 type Translator = (key: string, vars?: Record<string, string | number | boolean>) => string
 
@@ -92,6 +108,7 @@ export function validateCustomProvider(input: ValidateArgs) {
       : undefined
 
   const nameError = !name ? input.t("provider.custom.error.name.required") : undefined
+
   const urlError = !baseURL
     ? input.t("provider.custom.error.baseURL.required")
     : !/^https?:\/\//.test(baseURL)
@@ -99,6 +116,7 @@ export function validateCustomProvider(input: ValidateArgs) {
       : undefined
 
   const disabled = input.disabledProviders.includes(providerID)
+
   const existsError = idError
     ? undefined
     : input.existingProviderIDs.has(providerID) && !disabled
@@ -108,21 +126,26 @@ export function validateCustomProvider(input: ValidateArgs) {
   let modelsValid = true
   const seenModels = new Set<string>()
   const modelConfig: Record<string, Record<string, JsonValue>> = {}
+
   const models = input.form.models.map((m) => {
     const id = m.id.trim()
+
     const idError = !id
       ? input.t("provider.custom.error.required")
       : seenModels.has(id)
         ? input.t("provider.custom.error.duplicate")
         : (() => {
             seenModels.add(id)
+
             return undefined
           })()
+
     const nameError = !m.name.trim() ? input.t("provider.custom.error.required") : undefined
     const contextError = validateTokenCount(m.context, input.t)
     const outputError = validateTokenCount(m.output, input.t)
     const properties = validateProperties(m.properties, input.t)
     const valid = !idError && !nameError && !contextError && !outputError && properties.valid
+
     if (!valid) {
       modelsValid = false
     } else {
@@ -133,27 +156,35 @@ export function validateCustomProvider(input: ValidateArgs) {
         ...properties.values,
       }
     }
+
     return { id: idError, name: nameError, context: contextError, output: outputError, properties: properties.err }
   })
 
   const seenHeaders = new Set<string>()
+
   const headers = input.form.headers.map((h) => {
     const key = h.key.trim()
     const value = h.value.trim()
 
     if (!key && !value) return {}
+
     const keyError = !key
       ? input.t("provider.custom.error.required")
       : seenHeaders.has(key.toLowerCase())
         ? input.t("provider.custom.error.duplicate")
         : (() => {
             seenHeaders.add(key.toLowerCase())
+
             return undefined
           })()
+
     const valueError = !value ? input.t("provider.custom.error.required") : undefined
+
     return { key: keyError, value: valueError }
   })
+
   const headersValid = headers.every((h) => !h.key && !h.value)
+
   const headerConfig = Object.fromEntries(
     input.form.headers
       .map((h) => ({ key: h.key.trim(), value: h.value.trim() }))
@@ -168,7 +199,22 @@ export function validateCustomProvider(input: ValidateArgs) {
   }
 
   const ok = !idError && !existsError && !nameError && !urlError && modelsValid && headersValid
+
   if (!ok) return { err, models, headers }
+
+  const options = {
+    baseURL,
+    ...(key && { apiKey: key }),
+    ...(Object.keys(headerConfig).length && { headers: headerConfig }),
+  }
+
+  const config = {
+    npm: PROTOCOL_PACKAGES[input.form.protocol],
+    name,
+    ...(env && { env: [env] }),
+    options,
+    models: modelConfig,
+  }
 
   return {
     err,
@@ -177,38 +223,27 @@ export function validateCustomProvider(input: ValidateArgs) {
     result: {
       providerID,
       name,
-      config: {
-        npm:
-          input.form.protocol === "anthropic"
-            ? ANTHROPIC_COMPATIBLE
-            : input.form.protocol === "response"
-              ? OPENAI_RESPONSES
-              : OPENAI_COMPATIBLE,
-        name,
-        ...(env ? { env: [env] } : {}),
-        options: {
-          baseURL,
-          ...(key ? { apiKey: key } : {}),
-          ...(Object.keys(headerConfig).length ? { headers: headerConfig } : {}),
-        },
-        models: modelConfig,
-      },
+      config,
     },
   }
 }
 
 function validateTokenCount(value: string, t: Translator) {
   const text = value.trim()
+
   if (!text) return t("provider.custom.error.required")
+
   if (!TOKEN_COUNT.test(text) || Number(text) <= 0) return t("provider.custom.error.number")
+
   return undefined
 }
 
-function parseJsonValue(value: string): { ok: true; value: unknown } | { ok: false } {
+function parseJsonValue(value: string): Option.Option<JsonValue> {
   try {
-    return { ok: true, value: JSON.parse(value) }
+    // SAFETY: JSON.parse only ever returns JSON values, and anything it rejects is reported as invalid input.
+    return Option.some(JSON.parse(value) as JsonValue)
   } catch {
-    return { ok: false }
+    return Option.none()
   }
 }
 
@@ -218,52 +253,50 @@ function validateProperties(rows: PropertyRow[], t: Translator) {
   const seen = new Set<string>()
   let valid = true
   const values: Record<string, JsonValue> = {}
+
   const err = rows.map((property) => {
     const key = property.key.trim()
     const value = property.value.trim()
+
     if (!key && !value) return {}
+
     const keyError = !key
       ? t("provider.custom.error.required")
       : seen.has(key)
         ? t("provider.custom.error.duplicate")
         : (() => {
             seen.add(key)
+
             return undefined
           })()
+
     let valueError: string | undefined
+
     if (!value) valueError = t("provider.custom.error.required")
     else {
       const json = parseJsonValue(value)
-      if (!json.ok) valueError = t("provider.custom.error.json")
-      else if (!keyError) values[key] = json.value as JsonValue
+
+      if (Option.isNone(json)) valueError = t("provider.custom.error.json")
+      else if (!keyError) values[key] = json.value
     }
+
     if (keyError || valueError) valid = false
+
     return { key: keyError, value: valueError }
   })
+
   return { err, valid, values }
 }
 
-export type ExistingModel = {
-  name?: string
-  limit?: { context?: number; output?: number }
-  settings?: Record<string, unknown>
-  capabilities?: { input?: string[]; output?: string[] }
-  variants?: Array<{ id: string; settings?: Record<string, unknown> }>
-}
+export type ExistingModel = NonNullable<ExistingProvider["models"]>[string]
 
-export type ExistingProvider = {
-  name?: string
-  env?: string[]
-  package?: string
-  settings?: Record<string, unknown>
-  headers?: Record<string, string>
-  models?: Record<string, ExistingModel>
-}
+export type ExistingProvider = NonNullable<Extract<ConfigEntry, { type: "document" }>["info"]["providers"]>[string]
 
 // Rebuilds form state from the normalized provider config entry so the edit dialog starts
 // from what the config file actually contains.
 export function prefillCustomProvider(providerID: string, provider: ExistingProvider): FormState {
   const pkg = (provider.package ?? "").replace(/^aisdk:/, "")
+
   const protocol: Protocol = pkg.includes("anthropic-compatible")
     ? "anthropic"
     : pkg.includes("openai-compatible")
@@ -271,24 +304,24 @@ export function prefillCustomProvider(providerID: string, provider: ExistingProv
       : pkg.includes("openai")
         ? "response"
         : "compatible"
+
   const settings = provider.settings ?? {}
   const headers = Object.entries(provider.headers ?? {}).map(([key, value]) => headerRow(key, String(value)))
   const models = Object.entries(provider.models ?? {}).map(([id, model]) => modelFromConfig(id, model))
+
   return {
     providerID,
     name: provider.name ?? "",
-    baseURL: typeof settings.baseURL === "string" ? settings.baseURL : "",
-    apiKey: provider.env?.length
-      ? `{env:${provider.env[0]}}`
-      : typeof settings.apiKey === "string"
-        ? settings.apiKey
-        : "",
+    baseURL: optionString(settings.baseURL),
+    apiKey: provider.env?.length ? `{env:${provider.env[0]}}` : optionString(settings.apiKey),
     protocol,
     models: models.length ? models : [modelRow(protocol)],
     headers: headers.length ? headers : [headerRow()],
     err: {},
   }
 }
+
+const optionString = (value: JsonValue | null | undefined) => (isString(value) ? value : "")
 
 function modelFromConfig(id: string, model: ExistingModel): ModelRow {
   const row = modelRow()
@@ -314,6 +347,7 @@ function modelFromConfig(id: string, model: ExistingModel): ModelRow {
       ),
     ),
   ]
+
   return row
 }
 

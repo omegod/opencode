@@ -5,6 +5,27 @@ import type { useLanguage } from "@/runtime/i18n/language"
 
 type Language = ReturnType<typeof useLanguage>
 
+/**
+ * Splits a schedule label into before / time / after so the wall-clock time can show the timezone in a tooltip.
+ * Intervals like "Every hour" or event triggers don't carry a wall-clock time and return undefined.
+ */
+export function triggerTimeSpan(row: AutomationInfo, label: string): { before: string; time: string; after: string } | undefined {
+  if (row.trigger.type === "event" || row.trigger.type === "every") return
+
+  if (row.trigger.type === "at") return { before: "", time: label, after: "" }
+
+  // Match wall-clock time such as "10:00 AM", "9:00 AM", "14:30", or ":05".
+  const match = label.match(/(\d{1,2}:\d{2}(?:\s?[AP]M)?|:\d{2})/i)
+
+  if (!match || match.index === undefined) return { before: "", time: label, after: "" }
+
+  return {
+    before: label.slice(0, match.index),
+    time: match[0],
+    after: label.slice(match.index + match[0].length),
+  }
+}
+
 export function triggerLabel(row: AutomationInfo, language: Language) {
   const trigger = row.trigger
 
@@ -25,6 +46,7 @@ function interval(value: string, language: Language) {
   const millis = Option.getOrUndefined(durationMillis(value))
 
   if (millis === undefined) return value
+
   const units = [
     ["week", 604_800_000],
     ["day", 86_400_000],
@@ -32,6 +54,7 @@ function interval(value: string, language: Language) {
     ["minute", 60_000],
     ["second", 1_000],
   ] as const
+
   const unit = units.find(([, size]) => millis >= size && millis % size === 0)
 
   if (!unit) return value
@@ -98,7 +121,8 @@ function describeCron(cron: string, language: Language) {
 
   const step = minutes[1]! - minutes[0]!
 
-  if (minutes[0] === 0 && 60 % step === 0 && minutes.every((minute, index) => minute === index * step))
+  // Evenly spaced across the whole hour; `0,15,30 * * * *` skips :45 and keeps its cron text.
+  if (minutes.length * step === 60 && minutes.every((minute, index) => minute === index * step))
     return language.t("automations.trigger.minutes", { count: step })
 }
 

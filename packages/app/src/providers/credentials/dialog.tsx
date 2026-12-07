@@ -47,17 +47,22 @@ export function CustomProviderForm(
   const [configProviders] = createResource(async () => {
     const entries = await serverSdk.api.config.get().catch(() => [])
     const providers = new Map<string, ExistingProvider>()
+
     for (const entry of entries) {
       if (entry.type !== "document") continue
+
       for (const [id, info] of Object.entries(entry.info.providers ?? {})) providers.set(id, info)
     }
+
     return providers
   })
 
   createEffect(() => {
     const providerID = props.edit
+
     if (!providerID) return
     const provider = configProviders()?.get(providerID)
+
     if (!provider) return
     batch(() => {
       setForm(prefillCustomProvider(providerID, provider))
@@ -160,7 +165,9 @@ export function CustomProviderForm(
       ...(data.location.provider.list() ?? []).map((provider) => provider.id),
       ...(configProviders.latest?.keys() ?? []),
     ])
+
     if (props.edit) existingProviderIDs.delete(props.edit)
+
     const output = validateCustomProvider({
       form,
       t: language.t,
@@ -191,6 +198,7 @@ export function CustomProviderForm(
   const saveMutation = useMutation(() => ({
     mutationFn: async (result: NonNullable<ReturnType<typeof validate>>): Promise<typeof result> => {
       await serverSdk.api.config.update({ provider: { [result.providerID]: result.config } })
+
       return result
     },
     onSuccess: (result) => {
@@ -287,7 +295,7 @@ export function CustomProviderForm(
                 <FormSelect
                   label={language.t("provider.custom.protocol.label")}
                   current={form.protocol}
-                  onSelect={(value) => setForm("protocol", value as Protocol)}
+                  onSelect={(value) => setForm("protocol", value)}
                   options={[
                     { value: "compatible", label: language.t("provider.custom.protocol.compatible") },
                     { value: "response", label: language.t("provider.custom.protocol.response") },

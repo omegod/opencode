@@ -27,7 +27,10 @@ export function parseProjectSortableId(id: string) {
   if (!id.startsWith("project:")) return
   const body = id.slice("project:".length)
   const separator = body.indexOf("\n")
+
   if (separator === -1) return
+
+  // SAFETY: ids come from `projectSortableId`, which joins a server key and a worktree with one newline.
   return { server: body.slice(0, separator) as ServerConnection.Key, worktree: body.slice(separator + 1) }
 }
 
@@ -41,14 +44,17 @@ export function groupTabEntries(
   },
 ): TabGroup[] {
   const groups = new Map<string, TabGroup>()
+
   for (const entry of entries) {
     const worktree = entry.project?.worktree ?? entry.directory
     const key = projectGroupKey(entry.server, worktree)
     const existing = groups.get(key)
+
     if (existing) {
       existing.tabs.push(entry.tab)
       continue
     }
+
     groups.set(key, {
       key,
       server: entry.server,
@@ -61,21 +67,27 @@ export function groupTabEntries(
 
   const position = new Map([...groups.keys()].map((key, index) => [key, index]))
   const ranks = new Map<ServerConnection.Key, Map<string, number>>()
+
   const projectRank = (group: TabGroup) => {
     if (!group.project) return Number.MAX_SAFE_INTEGER
     let rank = ranks.get(group.server)
+
     if (!rank) {
       rank = new Map(ordering.projectOrder(group.server).map((worktree, index) => [worktree, index]))
       ranks.set(group.server, rank)
     }
+
     return rank.get(group.project.worktree) ?? Number.MAX_SAFE_INTEGER
   }
 
   return [...groups.values()].sort((a, b) => {
     const server = ordering.serverIndex(a.server) - ordering.serverIndex(b.server)
+
     if (server !== 0) return server
     const rank = projectRank(a) - projectRank(b)
+
     if (rank !== 0) return rank
+
     return position.get(a.key)! - position.get(b.key)!
   })
 }
@@ -90,11 +102,15 @@ export function projectMoveIndex(input: {
   to: number
 }): number | undefined {
   if (input.from === input.to) return undefined
+
   if (input.from < 0 || input.to < 0) return undefined
+
   if (input.from >= input.visible.length || input.to >= input.visible.length) return undefined
   const moved = input.visible[input.from]
+
   if (moved === undefined) return undefined
   const from = input.full.indexOf(moved)
+
   if (from === -1) return undefined
 
   const next = arrayMove(input.visible, input.from, input.to)
@@ -104,7 +120,9 @@ export function projectMoveIndex(input: {
   const followingIndex = following !== undefined ? input.full.indexOf(following) : -1
   const previousIndex = previous !== undefined ? input.full.indexOf(previous) : -1
   const anchor = followingIndex !== -1 ? followingIndex : previousIndex !== -1 ? previousIndex + 1 : undefined
+
   if (anchor === undefined) return undefined
+
   return anchor - (from < anchor ? 1 : 0)
 }
 
@@ -112,6 +130,7 @@ function arrayMove<T>(items: T[], from: number, to: number): T[] {
   const next = [...items]
   const [item] = next.splice(from, 1)
   next.splice(to, 0, item)
+
   return next
 }
 
@@ -131,22 +150,29 @@ export function projectSectionMoveIndex(input: {
   to: number
 }): number | undefined {
   const source = input.rows[input.from]
+
   if (!source?.project) return undefined
+
   if (input.to < 0 || input.to >= input.rows.length) return undefined
   const visible = input.rows.flatMap((row) => (row.server === source.server && row.project ? [row.project] : []))
   const from = visible.indexOf(source.project)
+
   if (from === -1) return undefined
 
   const target = input.rows[input.to]
   const serverRows = input.rows.flatMap((row, index) => (row.server === source.server && row.project ? [index] : []))
   const first = serverRows[0]
+
   if (first === undefined) return undefined
+
   const to =
     target?.server === source.server && target.project
       ? visible.indexOf(target.project)
       : input.to < first
         ? 0
         : visible.length - 1
+
   if (to < 0) return undefined
+
   return projectMoveIndex({ full: input.full, visible, from, to })
 }

@@ -47,6 +47,18 @@ const APP_IDS = {
   prod: "ai.opencode.desktop",
 } as const
 
+// The update service answers a multi-range request that carries electron-updater's `Cache-Control: no-cache` with the
+// whole file instead of `multipart/byteranges`, so every differential download failed and fell back to the full
+// installer. One range per request keeps it differential.
+function updateFeed(feed: "dev" | "beta" | "latest") {
+  return {
+    provider: "generic",
+    url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`,
+    channel: "latest",
+    useMultipleRangeRequest: false,
+  }
+}
+
 // libappimage (used by AppImageLauncher) resolves the .desktop entry inside an
 // AppImage by globbing `*.desktop` at the squashfs root. If the main
 // executable itself ends in `.desktop` (prod appId `ai.opencode.desktop`), the
@@ -248,11 +260,7 @@ export function getConfig() {
         ...base,
         appId,
         productName: "OpenCode Dev",
-        publish: {
-          provider: "generic",
-          url: "https://opencode.ai/update/api/dev/desktop/opencode/",
-          channel: "latest",
-        },
+        publish: updateFeed("dev"),
         deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: "opencode-dev",

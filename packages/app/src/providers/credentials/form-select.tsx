@@ -5,15 +5,16 @@ import "./form-select.css"
 
 // Select trigger styled like a form text field. The dropdown is a standard menu
 // surface that sizes to its options instead of the trigger width.
-export function FormSelect(props: {
-  options: Array<{ value: string; label: string }>
+export function FormSelect<T extends string>(props: {
+  options: Array<{ value: T; label: string }>
   current?: string
-  onSelect: (value: string) => void
+  onSelect: (value: T) => void
   placeholder?: string
   disabled?: boolean
   label?: string
 }) {
   const selected = () => props.options.find((option) => option.value === props.current)
+
   return (
     <Menu gutter={6} modal={false} placement="bottom-start">
       <Menu.Trigger
@@ -29,7 +30,11 @@ export function FormSelect(props: {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content class="form-select-content">
-          <Menu.RadioGroup value={props.current} onChange={(value) => props.onSelect(value)}>
+          <Menu.RadioGroup
+            value={props.current}
+            // SAFETY: every RadioItem value comes from props.options, whose values are all T.
+            onChange={(value) => props.onSelect(value as T)}
+          >
             <For each={props.options}>
               {(option) => (
                 <Menu.RadioItem value={option.value} closeOnSelect>

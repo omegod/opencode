@@ -124,6 +124,11 @@ export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   // Values use the on-disk provider entry shape; null removes the provider.
   provider: Schema.Record(Schema.String, Schema.NullOr(Schema.Json)).pipe(optional),
+  agents: Schema.Struct({
+    title: Schema.Struct({
+      model: Schema.NullOr(ConfigModel.Short).pipe(optional),
+    }).pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

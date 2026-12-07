@@ -589,17 +589,22 @@ export const Pairing = Ipc.define({
 })
 ```
 
-2. **Write the definition.** Pairing declares its copy and the icon of its settings page: its Ipc is provided at runtime, and its state lives in main.
+2. **Write the definition.** Pairing declares its copy, the icon of its settings page, and a global store for the address the user chose to pair through: its Ipc is provided at runtime, and its other state lives in main.
 
 <!-- source: src/pairing/index.ts -->
 
 ```ts
-import { Plugin } from "@opencode/plugin/gui"
+import { Schema } from "effect"
+import { Plugin, Store } from "@opencode/plugin/gui"
 import en from "./i18n/en"
 import zh from "./i18n/zh"
 import pair from "./icons/pair.svg?raw"
 
 export default Plugin.define({
+  stores: {
+    // The HTTPS address the user chose for pairing in place of remote access; null pairs through remote access.
+    address: Store.global(Schema.Struct({ url: Schema.NullOr(Schema.String) }), { url: null }),
+  },
   icons: { pair },
   i18n: {
     en,
@@ -745,7 +750,7 @@ const setup: Plugin.MainSetup = (ctx) => {
 export default setup
 ```
 
-4. **Write the window entry.** Pairing exists only on desktop, so setup returns at once on the web. The settings page is heavy, so it loads behind `lazy()` and compiles while the app idles; its search entries are indexed without mounting it. Its nav icon is pairing's own, by its name in `ctx.icons`. The page receives the desktop's own server, found through `ctx.servers` by `builtin`, and `ctx.use(Pairing)`. The search entries for remote access and the display setting, like the settings themselves, exist only while main answers (see `main` under [Live and failure handling](#live-and-failure-handling)).
+4. **Write the window entry.** Pairing exists only on desktop, so setup returns at once on the web. The settings page is heavy, so it loads behind `lazy()` and compiles while the app idles; its search entries are indexed without mounting it. Its nav icon is pairing's own, by its name in `ctx.icons`. The page receives the desktop's own server, found through `ctx.servers` by `builtin`, `ctx.use(Pairing)`, and the stored pairing address. The search entries for remote access and the display setting, like the settings themselves, exist only while main answers (see `main` under [Live and failure handling](#live-and-failure-handling)).
 
 <!-- source: src/pairing/renderer.tsx -->
 
@@ -762,6 +767,15 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const servers = ctx.servers
   const pairing = ctx.use(Pairing)
   const Page = lazy(() => import("./page"))
+  const stored = ctx.stores.address
+
+  const address = {
+    get value() {
+      return stored.value.url ?? undefined
+    },
+    set: (url: string | undefined) => stored.set({ url: url ?? null }),
+  }
+
   // Settings rows are small; load them while idle so settings opens without a blank row.
   onCleanup(onIdle(() => void Page.preload()))
 
@@ -802,7 +816,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
     render: () => (
       <Suspense>
-        <Page server={local} pairing={pairing} />
+        <Page server={local} pairing={pairing} address={address} />
       </Suspense>
     ),
   })

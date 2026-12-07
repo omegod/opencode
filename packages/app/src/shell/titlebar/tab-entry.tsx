@@ -40,6 +40,7 @@ function SessionTabSlot(props: {
       return props.index
     },
   })
+
   let ref!: HTMLDivElement
 
   return (
@@ -101,17 +102,21 @@ function SessionTabEntry(props: {
   const pending = createMemo(() => tabs.pendingSession(props.tab.server, props.tab.sessionId))
   const cachedSession = createMemo(() => props.serverCtx?.data.session.get(props.tab.sessionId))
   const persisted = createMemo(() => tabs.info[props.id])
+
   const status = useSessionTabAvatarState(
     () => props.tab.server,
     () => props.tab.sessionId,
     () => true,
   )
+
   // A busy session shows its progress indicator instead of the unread dot.
   const unread = createMemo(() => status.unread() && !status.loading())
+
   const [loadedSession] = createResource(
     () => {
       if (pending()) return null
       const ctx = props.serverCtx
+
       return ctx ? { id: props.tab.sessionId, ctx } : null
     },
     ({ id, ctx }) =>
@@ -120,6 +125,7 @@ function SessionTabEntry(props: {
         .then(() => ctx.data.session.get(id))
         .catch(() => undefined),
   )
+
   const session = createMemo(() => (pending() ? undefined : (cachedSession() ?? loadedSession())))
   const missingSession = createMemo(() => !pending() && !!props.serverCtx && !loadedSession.loading && !session())
   const visible = createMemo(() => !!pending() || !!session() || missingSession() || !!persisted()?.title)
@@ -127,14 +133,17 @@ function SessionTabEntry(props: {
   const rename = async (title: string) => {
     const value = session()
     const ctx = props.serverCtx
+
     if (!value || !ctx) return
 
     ctx.data.session.remember({ ...value, title })
+
     try {
       await ctx.sdk.api.session.update({ sessionID: value.id, title })
     } catch (err) {
       const current = session()
       const currentCtx = props.serverCtx
+
       if (current && currentCtx) currentCtx.data.session.remember({ ...current, title: value.title })
       showToast({
         title: language.t("common.requestFailed"),
@@ -149,7 +158,9 @@ function SessionTabEntry(props: {
   createEffect(() => {
     const ctx = props.serverCtx
     const value = session()
+
     if (!ctx || !value || props.active || ctx.sdk.connection.status() !== "connected") return
+
     const timer = window.setTimeout(
       () =>
         void Promise.allSettled([
@@ -162,11 +173,13 @@ function SessionTabEntry(props: {
         ]),
       300 + props.index * 50,
     )
+
     onCleanup(() => window.clearTimeout(timer))
   })
 
   createEffect(() => {
     const value = session()
+
     if (!value) return
     tabs.rememberSessionInfo(
       props.tab,
@@ -174,6 +187,7 @@ function SessionTabEntry(props: {
       props.serverCtx?.data.session.message.list(value.id).some((message) => message.type === "user") ?? false,
     )
     const current = sdk()
+
     if (!current) return
     createTabComposerState(tabs, props.tab, current.scope, {
       dir: base64Encode(value.location.directory),
@@ -231,6 +245,7 @@ function DraftTabSlot(props: {
       return props.index
     },
   })
+
   let ref!: HTMLDivElement
 
   return (
@@ -285,8 +300,10 @@ export function TabStripEntry(props: {
   const id = tabKey(props.tab)
   let ref!: HTMLDivElement
   useTabShortcut(() => props.shortcutIndex, () => props.onNavigate(props.tab, ref))
+
   const serverCtx = useServerCtx(() => {
     if (props.tab.type !== "session") return
+
     return global.servers.list().find((item) => ServerConnection.key(item) === props.tab.server)
   })
 
@@ -339,7 +356,9 @@ function useTabShortcut(index: () => number, onSelect: () => void) {
 
   command.register(() => {
     const number = index() + 1
+
     if (number < 1 || number > 9) return []
+
     return [
       {
         id: `tab.${number}`,

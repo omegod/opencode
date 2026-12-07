@@ -67,24 +67,32 @@ type DraggedRow = {
 // reorders it, exactly like dnd-kit does for flat lists through `source.element`.
 function captureDraggedRow(element: Element | undefined): DraggedRow | undefined {
   const row = element?.closest('[data-slot="tab-group"]')
+
   if (!row) return
+
   return { element: row, prev: row.previousElementSibling, next: row.nextElementSibling, parent: row.parentElement }
 }
 
 function restoreDraggedRow(row: DraggedRow | undefined) {
   if (!row?.element.isConnected) return
+
   if (row.prev?.isConnected && row.element.previousElementSibling !== row.prev) {
     row.prev.insertAdjacentElement("afterend", row.element)
+
     return
   }
+
   if (row.next?.isConnected && row.element.nextElementSibling !== row.next) {
     row.next.insertAdjacentElement("beforebegin", row.element)
+
     return
   }
+
   if (row.parent && row.element.parentElement !== row.parent) row.parent.appendChild(row.element)
 }
 
 const serverSectionKey = (server: ServerConnection.Key) => `server:${server}`
+
 const isServerRowKey = (key: string) => key.startsWith("server:")
 
 type ServerSection = {
@@ -129,13 +137,17 @@ export function ProjectTabList(props: {
       const conn = global.servers.list().find((item) => ServerConnection.key(item) === tab.server)
       const ctx = conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
       const projects = ctx?.projects.list() ?? []
+
       if (tab.type === "draft") {
         return { tab, server: tab.server, directory: tab.directory, project: ctx?.projects.forDirectory(tab.directory) }
       }
+
       const pending = tabs.pendingSession(tab.server, tab.sessionId)
       const session = ctx?.data.session.get(tab.sessionId)
+
       const directory =
         session?.location.directory ?? pending?.draft.directory ?? tabs.info[tabKey(tab)]?.directory ?? ""
+
       return {
         tab,
         server: tab.server,
@@ -149,7 +161,9 @@ export function ProjectTabList(props: {
     const contexts = new Map(
       global.servers.list().map((conn) => [ServerConnection.key(conn), global.serverCtx(ServerConnection.key(conn))] as const),
     )
+
     const order = new Map([...contexts.keys()].map((key, position) => [key, position]))
+
     return groupTabEntries(entries(), {
       serverIndex: (server) => order.get(server) ?? Number.MAX_SAFE_INTEGER,
       projectOrder: (server) => (contexts.get(server)?.projects.unique() ?? []).map((project) => project.worktree),
@@ -157,19 +171,24 @@ export function ProjectTabList(props: {
   })
 
   const groupCollapsed = (group: TabGroup) => tabs.groupCollapsed(group.key)
+
   const groupVisible = (group: TabGroup) =>
     groupCollapsed(group) || group.tabs.some((tab) => tab.type === "draft" || visibility[tabKey(tab)])
 
   const sections = createMemo((): ServerSection[] => {
     const connections = global.servers.list()
     const byServer = new Map<ServerConnection.Key, TabGroup[]>()
+
     for (const group of groups()) {
       const items = byServer.get(group.server)
+
       if (items) items.push(group)
       else byServer.set(group.server, [group])
     }
+
     return [...byServer.entries()].map(([server, items]) => {
       const connection = connections.find((conn) => ServerConnection.key(conn) === server)
+
       return {
         server,
         connection,
@@ -189,9 +208,12 @@ export function ProjectTabList(props: {
 
   const rows = createMemo((): ListRow[] => {
     if (!multiServer()) return groups().map((group) => ({ kind: "group", key: group.key, group }))
+
     return sections().flatMap((section) => {
       const items: ListRow[] = section.groups.map((group) => ({ kind: "group", key: group.key, group }))
+
       if (section.projectCount === 0) return items
+
       return [
         { kind: "server", key: serverSectionKey(section.server), section },
         ...(section.collapsed ? [] : items),
@@ -205,22 +227,26 @@ export function ProjectTabList(props: {
 
   const rowGroup = (key: string) => {
     const row = rows().find((item) => item.key === key)
+
     return row?.kind === "group" ? row.group : undefined
   }
 
   const groupRowIndex = (key: string) => {
     const index = renderedGroups().findIndex((group) => group.key === key)
+
     return index === -1 ? 0 : index
   }
 
   const collapsedKeys = createMemo(
     () => new Set(renderedGroups().filter(groupCollapsed).flatMap((group) => group.tabs.map(tabKey))),
   )
+
   const visibleTabs = createMemo(() =>
     renderedGroups()
       .flatMap((group) => group.tabs)
       .filter((tab) => !collapsedKeys().has(tabKey(tab)) && (tab.type === "draft" || visibility[tabKey(tab)])),
   )
+
   const visibleTabIds = () => visibleTabs().map(tabKey)
   const visibleKeys = createMemo(() => new Set(visibleTabIds()))
   const visibleIndex = (key: string) => visibleTabIds().indexOf(key)
@@ -228,16 +254,20 @@ export function ProjectTabList(props: {
 
   const moveProject = (server: ServerConnection.Key, worktree: string, from: number, to: number) => {
     const conn = global.servers.list().find((item) => ServerConnection.key(item) === server)
+
     if (!conn) return
     const ctx = global.serverCtx(ServerConnection.key(conn))
+
     if (!ctx) return
     const full = ctx.projects.unique().map((project) => project.worktree)
+
     const index = projectSectionMoveIndex({
       full,
       rows: renderedGroups().map((group) => ({ server: group.server, project: group.project?.worktree })),
       from,
       to,
     })
+
     if (index === undefined) return
     ctx.projects.move(worktree, index, full)
   }
@@ -247,9 +277,11 @@ export function ProjectTabList(props: {
     // Keep the first tab after the group, else the one before it, so the view leaves the block it
     // just closed; closing every tab goes home.
     const last = props.tabs.findLastIndex((tab) => closing.has(tabKey(tab)))
+
     const keep =
       props.tabs.slice(last + 1).find((tab) => !closing.has(tabKey(tab))) ??
       props.tabs.findLast((tab) => !closing.has(tabKey(tab)))
+
     tabs.closeTabs(groupTabs.map(tabKey), keep)
   }
 
@@ -276,6 +308,7 @@ export function ProjectTabList(props: {
     const current = props.currentTab
     const key = adjacentTabKey(visibleTabIds(), current ? tabKey(current) : undefined, offset)
     const next = props.tabs.find((tab) => tabKey(tab) === key)
+
     if (next) props.onNavigate(next)
   }
 
@@ -284,8 +317,10 @@ export function ProjectTabList(props: {
       {...sortableListProps(() => listRef)}
       onDragStart={(event) => {
         const source = event.operation.source
+
         if (!isSortable(source)) return
         const project = parseProjectSortableId(source.id.toString())
+
         if (!project) return
         draggedRow = captureDraggedRow(source.element)
         setDraggingKey(projectGroupKey(project.server, project.worktree))
@@ -295,8 +330,10 @@ export function ProjectTabList(props: {
         const source = event.operation.source
         const row = draggedRow
         draggedRow = undefined
+
         if (event.canceled || !isSortable(source)) return
         const project = parseProjectSortableId(source.id.toString())
+
         if (!project) return
         restoreDraggedRow(row)
         moveProject(project.server, project.worktree, source.initialIndex, source.index)
@@ -324,6 +361,7 @@ export function ProjectTabList(props: {
                 <ProjectServerHeader
                   row={() => {
                     const row = rows().find((item) => item.key === key)
+
                     return row?.kind === "server" ? row : undefined
                   }}
                   exclude={groupedKeys}
@@ -331,6 +369,7 @@ export function ProjectTabList(props: {
                 />
               )
             }
+
             return (
               <ProjectGroupRow
                 groupKey={key}
@@ -338,10 +377,12 @@ export function ProjectTabList(props: {
                 sortableIndex={() => groupRowIndex(key)}
                 visible={() => {
                   const group = rowGroup(key)
+
                   return !!group && groupVisible(group)
                 }}
                 collapsed={() => {
                   const group = rowGroup(key)
+
                   return !!group && groupCollapsed(group)
                 }}
                 dragging={() => draggingKey() === key}
@@ -356,6 +397,7 @@ export function ProjectTabList(props: {
                 onReorder={props.onReorder}
                 onToggle={() => {
                   const group = rowGroup(key)
+
                   if (group) tabs.toggleGroupCollapsed(group.key)
                 }}
                 onCloseAll={closeGroup}
@@ -439,6 +481,7 @@ function ProjectGroupRow(props: {
   const sortable = useSortable({
     get id() {
       const group = props.group()
+
       return group ? projectSortableId(group.server, group.directory) : `project:${props.groupKey}`
     },
     get index() {
@@ -453,6 +496,7 @@ function ProjectGroupRow(props: {
       return props.dragging() ? { duration: 0 } : undefined
     },
   })
+
   // Dragging a header collapses its sessions without writing the persisted collapse state, so
   // dropping (or canceling) restores the pre-drag expansion automatically.
   const effCollapsed = () => props.collapsed() || props.dragging()
@@ -462,8 +506,10 @@ function ProjectGroupRow(props: {
   createEffect(() => {
     if (!effCollapsed()) {
       setItemsMounted(true)
+
       return
     }
+
     const timer = window.setTimeout(() => setItemsMounted(false), 160)
     onCleanup(() => window.clearTimeout(timer))
   })
@@ -532,7 +578,9 @@ function ProjectGroupTabs(props: {
       {...sortableListProps(() => ref)}
       onDragEnd={(event) => {
         const source = event.operation.source
+
         if (event.canceled || !isSortable(source)) return
+
         if (source.initialIndex === source.index) return
         const current = visibleGroupKeys()
         props.onReorder(
@@ -544,6 +592,7 @@ function ProjectGroupTabs(props: {
         <For each={props.group.tabs}>
           {(tab) => {
             const id = tabKey(tab)
+
             return (
               <TabStripEntry
                 tab={tab}

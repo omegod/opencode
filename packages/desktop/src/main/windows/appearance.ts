@@ -54,6 +54,7 @@ export function setBackgroundColor(color: string) {
   backgroundColor = color
   BrowserWindow.getAllWindows().forEach((win) => {
     win.setBackgroundColor(frameBackgroundColor(color))
+
     if (process.platform === "darwin") win.invalidateShadow()
   })
 }

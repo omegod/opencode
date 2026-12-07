@@ -155,6 +155,7 @@ test("used and last projects follow dynamic server scopes, and migration consume
 test("keeps a local project order per scope and moves within the full list", () => {
   const [store, setStore] = createStore(Schema.decodeUnknownSync(serverSchema())({}))
   const props: ProjectScopeProps = { server: ServerConnection.Key.make("https://remote.example") }
+
   const projects = createServerProjects({
     store,
     setStore,

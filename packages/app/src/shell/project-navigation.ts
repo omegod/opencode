@@ -14,6 +14,7 @@ export function useProjectNavigation() {
   return () => {
     // Classic project grouping replaces the organize modes, so Home keeps its own overview.
     if (settings.appearance.groupTabsByProject()) return false
+
     // The navigation prototype keeps Home in the sidebar.
     if (mobile() || settings.appearance.tabLayout() !== "vertical" || settings.appearance.navigationPrototype())
       return false

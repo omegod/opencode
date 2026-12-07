@@ -51,7 +51,9 @@ export function ProjectGroupAdd(props: {
     (props.scope ? [props.scope] : global.servers.list()).flatMap((conn) => {
       const key = ServerConnection.key(conn)
       const context = global.serverCtx(key)
+
       if (!context) return []
+
       return context.projects
         .used()
         .filter((project) => !props.exclude().has(projectGroupKey(key, project.worktree)))
@@ -65,12 +67,15 @@ export function ProjectGroupAdd(props: {
       ServerConnection.Key,
       { conn: ServerConnection.Any; entries: ReturnType<typeof addable> }
     >()
+
     for (const entry of addable()) {
       const key = ServerConnection.key(entry.conn)
       const group = byServer.get(key)
+
       if (group) group.entries.push(entry)
       else byServer.set(key, { conn: entry.conn, entries: [entry] })
     }
+
     return [...byServer.values()]
   })
 
@@ -81,6 +86,7 @@ export function ProjectGroupAdd(props: {
   // into the client store first, then add one idempotent tab per session.
   const loadSessions = (conn: ServerConnection.Any, project: LocalProject) => {
     const context = global.serverCtx(ServerConnection.key(conn))
+
     if (!context) return
     context.projects.touch(project.worktree)
     void context.sdk.api.session
@@ -91,20 +97,24 @@ export function ProjectGroupAdd(props: {
       .catch(() => undefined)
       .then(() => {
         const directories = new Set([project.worktree, ...(project.sandboxes ?? [])].map(pathKey))
+
         const sessions = context.data.session
           .list()
           .filter(
             (session) =>
               !session.parentID &&
-              typeof session.time.archived !== "number" &&
+              session.time.archived === undefined &&
               (directories.has(pathKey(session.location.directory)) ||
                 (!!project.id && session.projectID === project.id)),
           )
+
         // An empty project still needs its group, so fall back to the new-session flow.
         if (sessions.length === 0) {
           void tabs.newDraft({ server: ServerConnection.key(conn), directory: project.worktree })
+
           return
         }
+
         for (const session of sessions) {
           tabs.addSessionTab({ server: ServerConnection.key(conn), sessionId: session.id })
         }
@@ -113,6 +123,7 @@ export function ProjectGroupAdd(props: {
 
   const openFolder = () => {
     const conn = props.scope ?? props.openServer ?? global.servers.list()[0]
+
     if (!conn) return
     pickDirectory({
       server: conn,
@@ -120,9 +131,11 @@ export function ProjectGroupAdd(props: {
       multiple: false,
       onSelect: (result) => {
         const [directory] = homeProjectDirectories(result)
+
         if (!directory) return
         const key = ServerConnection.key(conn)
         const context = global.serverCtx(key)
+
         if (!context) return
         addProjects(context, [directory])
         void tabs.newDraft({ server: key, directory })
@@ -162,6 +175,7 @@ export function ProjectGroupAdd(props: {
           style={{ display: visible() ? undefined : "none" }}
           onAnimationEnd={(event: AnimationEvent) => {
             if (event.target !== event.currentTarget || !(event.currentTarget instanceof HTMLElement)) return
+
             if (!event.currentTarget.matches("[data-closed]")) return
             setVisible(false)
           }}

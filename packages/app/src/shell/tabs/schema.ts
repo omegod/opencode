@@ -40,9 +40,11 @@ export const Recent = Persistence.struct({
   // Survives closing the window's last tab.
   target: Persistence.optional(Persistence.struct({ server: ServerKey, directory: Schema.optional(Schema.String) })),
 })
+
 export const GroupCollapse = Persistence.struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false)),
 })
+
 export const Info = Persistence.struct({
   title: Schema.optional(Schema.String),
   directory: Schema.optional(Schema.String),

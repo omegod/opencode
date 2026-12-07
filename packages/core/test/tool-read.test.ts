@@ -93,6 +93,7 @@ const environment = Layer.succeed(
     path,
     files,
     spawner: Environment.makeMemoryDriver().spawner,
+    spawnToFile: Environment.execSpawnToFile(Environment.makeMemoryDriver().spawner),
   }),
 )
 const seed = (file: string, content: string | Uint8Array = "x\n") =>
@@ -1053,7 +1054,13 @@ describe("ReadTool", () => {
         },
       ])
       expect(assertions).toMatchObject([{ sessionID, action: "read", resources: ["src"], save: ["*"] }])
-      expect(readPaths()).toEqual([AbsolutePath.make(path.join(process.cwd(), "src"))])
+      expect(readPaths().toSorted()).toEqual(
+        [
+          AbsolutePath.make(path.join(process.cwd(), "src")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "AGENTS.md")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "CLAUDE.md")),
+        ].toSorted(),
+      )
     }),
   )
 
@@ -1082,7 +1089,13 @@ describe("ReadTool", () => {
           text: "Read directory src, entries 1-1\nindex.ts\n[Output truncated. Continue reading with offset: 2]",
         },
       ])
-      expect(readPaths()).toEqual([AbsolutePath.make(path.join(process.cwd(), "src"))])
+      expect(readPaths().toSorted()).toEqual(
+        [
+          AbsolutePath.make(path.join(process.cwd(), "src")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "AGENTS.md")),
+          AbsolutePath.make(path.join(process.cwd(), "src", "CLAUDE.md")),
+        ].toSorted(),
+      )
     }),
   )
 

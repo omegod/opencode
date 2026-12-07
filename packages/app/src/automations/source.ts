@@ -120,12 +120,12 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
     return {
       enabled,
       entries,
+      active: createMemo(() => entries().filter((entry) => entry.row.status === "active").length),
       loading: () => queries.some((query) => query.isPending),
       failed: () =>
         queries.some(
           (query, index) => query.isError && enabled().some((target) => target.server === connections()[index]?.server),
         ),
-      active: createMemo(() => entries().filter((entry) => entry.row.status === "active").length),
     }
   },
 })
