@@ -1798,3 +1798,21 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
   - `timeline-geometry.spec.ts`：18/18。
   - `settings.spec.ts -g "providers:"`：20/20（含 fork 的自定义 OpenAI / Anthropic 提供商）。
 - 仓库版本跟随上游为 `2.5.1`；本轮未打包，fork 安装包版本待发布时再定。
+
+## 65. v2.5.1-fork.1 发布
+
+### 构建与发布
+
+- 内置 CLI：`packages/cli` 下 `OPENCODE_CHANNEL=latest OPENCODE_VERSION=2.5.1-fork.1 bun run build --single`，`--version` 输出 `opencode v2.5.1-fork.1`。
+- 桌面构建：`packages/desktop` 下 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.5.1-fork.1 bun run build`；`script/make-latest-mac-yml.ts` 生成 `latest-mac.yml`。
+- 打包：清空 `packages/desktop/dist/` 后 `OPENCODE_CHANNEL=prod OPENCODE_VERSION=2.5.1-fork.1 bunx electron-builder --mac --arm64 --publish never --config electron-builder.local.ts`。
+- 应用 `CFBundleShortVersionString`、`CFBundleVersion` 与内置 `opencode-cli --version` 均为 `2.5.1-fork.1`；`app-update.yml` 为 `omegod/opencode`、`github`、`latest`。
+- `codesign --verify --deep --strict` 通过（`RedixDevCert`）；DMG `hdiutil verify` 通过；`latest-mac.yml` 的 SHA-512 与 ZIP / DMG 实际一致。
+- 资产：DMG 313,992,298 B；DMG blockmap 329,667 B；ZIP 303,577,462 B；ZIP blockmap 318,294 B；`latest-mac.yml` 525 B。
+- SHA-256：
+  - DMG `9849a941862165bcb22c5bb7ad19f0bd7970153660d369c2d5f6acc37e3a8fab`
+  - DMG blockmap `907efef4ba8060a585d5425bde316c4cd1875b07862db629c17e69fefd0c6f08`
+  - ZIP `0a67375b8c0e78ffe82883d64e1f3f019a93b610c233245a8f1c0458c42b8922`
+  - ZIP blockmap `55225a277a780ffa70d7f48bcbf34b4d7f34e9513019bd6be8b2efea8b73addd`
+  - `latest-mac.yml` `b3315c1f00938db85e26b04b6777c2960a80edc39a4516528b1c5e4d2db7030b`
+- Release/tag `v2.5.1-fork.1` 指向本节所在提交。
