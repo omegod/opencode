@@ -1744,3 +1744,57 @@ OpenCode2（`oc-2-translucent`）亮色下 `v2-background-bg-base` 指向 `v2-gr
   - ZIP blockmap `528f60cee83316d294cbcbbf1f3a7ac85f08a6908149e66d59cd34c593deb55c`
   - `latest-mac.yml` `72b6672cd4880568a3eb06c05abf1e7dd7388e2be67c856cb66a984e455c609a`
 - Release/tag `v2.4.5-fork.1` 指向本节所在提交。
+
+## 64. 合并上游 v2.4.6 / v2.5.0 / v2.5.1
+
+### 合并
+
+- 目标为上游 `v2.5.1` tag（`d98c6c183c`），从 `v2.4.5`（`891bb1ba27`）起一次性带入 389 个上游提交（`v2.4.6` 的 186 个、`v2.5.0` 的 141 个、`v2.5.1` 的 64 个，含各自 release 提交）。
+- 合并提交 `499640d4e6`（父提交 `b389cd5233` + `d98c6c183c`），2,076 个文件，+105,080 / −25,999。
+- 47 个冲突：
+  - 34 个 `package.json`：只有版本号，全部取上游 `2.5.1`；`packages/app/package.json` 补回 fork 的 `@dnd-kit/helpers@0.5.0`。
+  - `bun.lock`：取上游后运行 `bun install`，只补回 `@dnd-kit/helpers@0.5.0`（`packages/app` 与 lock 各一处）。
+  - `CHANGELOG.md`：取上游。
+  - `packages/app/src/runtime/i18n/en.ts`：保留 fork 的 `provider.remove.*` 文案，同时加入上游新增的 `model.presets.*` 与 `model.speed.*`。
+  - `packages/app/src/settings/experimental/experimental.tsx`：保留 fork 的「经典按项目分组」开关，同时加入上游新增的「Favorite models」开关。
+  - `packages/app/src/runtime/server/persistence.ts`、`persistence.test.ts`、`registry.tsx`：fork 的 `projectOrder`（分组侧栏的项目拖拽顺序）与上游新增的 `closedProjectIDs`（关闭项目）并存。
+  - `packages/schema/src/config.ts`：`Config.Patch` 同时保留 fork 的 `provider` 与上游泛化后的 `agents`（`Record<NonEmptyString, AgentPatch>`，不再只限 `title`），并加入上游的 `experimental.mcp_apps` / `experimental.env_secrets`。
+  - `packages/core/src/config.ts`：保留上游的 `applyPatch()`，依次应用 shell → agents（按 agent id 设置 model）→ provider（fork 逐条编辑）→ experimental。
+  - `packages/client/src/effect/api/api.ts`、`src/effect/generated/client.ts`、`src/promise/generated/{client,types}.ts`：保留 `provider` 并加入上游的 `agents` / `experimental`，随后在 `packages/client` 重新运行 `bun run generate`（`check:generated` exit 0）。
+- 上游把标题模型设置从 `settings/models/title-model.*` 迁到 `settings/roles/agent-models.ts`（Model roles）；fork 的入口经自动合并跟随上游，无需额外补丁。
+
+### 上游内容
+
+- **v2.4.6（2026-12-08）**
+  - Core：Gemini 原生接口可内联读取 15 种音频/视频格式（60 MiB / 4 段，降到 30 MiB / 2 段）；支持 `experimental.server.pair` 托管策略；Code Mode 新增 `classify` 工具并在没有 `full_codemode` 时启用 `opencode.session.interrupt`；`psychoscript` 升到 0.15.0；自动化子代理可指定 `model` 并显示实时 `running`；loopback/远程 `--server` 自动补全协议；ACP `session_info_update` 转发 goal；内置 models.dev 目录快照；移除 `model_speeds` flag、`/speed` 与 `/fast`。
+  - Core 修复：媒体数量/请求体超限时自动裁剪旧媒体再压缩、密码保护 PDF 提前拦截、图像 magic bytes 校验、Go 订阅 403 归类为 `provider.go-access`、OpenAI Responses 调用重放、`keepWarm`/`saveBinding` 稳定性、新 drain 在清理期收到 resume、`OSC7577_TOKEN` 清理等。
+  - TUI：`/usage` 显示 Go 的 5 小时/周/月额度；slash 命令别名去重；新增 `prompt.hints` 隐藏快捷键提示。
+  - Desktop：`@` 引用附件（粘贴图片自动插入 `@filename`、`Alt+Click` 附件）；侧栏 New tab 改为扁平启动器 + 上下文 `+` 菜单；Go 用量与 `/usage`；子代理提供商 logo 与 tooltip；图片预览左右键切换；自动化 Run now 实时状态；`mod+shift+,` 弹出设置窗口；问题 dock 可折叠。
+  - Desktop 修复：自定义主题背景缓存到 localStorage 避免启动闪白、远程文件路径保留 `#`/`?`/`%XX`/`\`。
+  - SDK：新增 `@opencode/sdk/environment`（自定义 `WorkspaceProvider` / `EnvironmentDriver` / `WorkerTransport`）；`createClientConnection` 增加 `reconnectDelay`；RPC 事件在 hub 上按类型过滤。
+
+- **v2.5.0（2026-12-09）**
+  - Core：远程 MCP 服务器跨目录共享一条连接（`pool: false` 可关闭）；Copilot Auto 增加 Efficiency / Balance / Intelligence 三档并支持 `COPILOT_GITHUB_TOKEN` 模型列表；`plugin.use` 策略改为按 npm 实际安装内容校验（Git/URL 源需精确 allow，alias 按真实包名）；fork/revert 从边界的指令状态开始以保留 prompt cache；模型拒绝 `temperature`/`top_p`/`top_k` 时自动移除；Bedrock 按区域签名；Workers AI 工具调用发送空 assistant content；视频任务失败/取消/超时给出明确错误并读取 Google 新状态。
+  - Desktop：Home 跨整个服务器按标题搜索会话；Settings → Workspaces 可关闭项目并同时关闭其 tab；触摸 composer 仅在输入时显示操作栏；关闭来源 tab 后设置页回到 Home/其他 tab。
+  - TUI：媒体查看器 `←`/`→` 切换、`⇧`+方向键快进/平移；`artifact_publish` 权限提示显示发布位置；粘贴图片历史存磁盘。
+  - SDK：配对会话在服务器密码变更前保持登录；新增实验性 `experimental.mcp.app.resource` / `experimental.mcp.app.call`（需 `mcp_apps`）。
+
+- **v2.5.1（2026-12-09）**
+  - Desktop：tab strip 不再为每个 tab 做其他 tab 的工作（大量 tab 时更流畅）；composer 的模型/代理选择器在其他客户端切换时会同步。
+  - Core：Claude Agent 计划额度按 quota 错误上报并带重置时间；MCP Apps `ui://` 资源不进入模型资源列表。
+  - Core 修复：OpenAI 结构化拒绝按 content-filter 收尾；Code Mode 子调用中断单独记录并按 input schema 修复顶层调用；blob hash 迁移遇到临时读错误下次启动重试；OpenAI 兼容主机只接收字符串 `provider` 设置；Windows `.cmd`/`.bat` 参数含换行时干净失败（cross-spawn 7.1.2）。
+  - TUI / Desktop 修复：revert 截断在目标消息位置，之后的排队/steering 提示词保持正确。
+
+### 验证
+
+- Node 24 + Bun 1.4.4：根 `bun run check` 40/40 通过（上游新增 cli-rs 等任务）。
+- `packages/client` `bun run check:generated` exit 0（`provider` + `agents` + `experimental` 同时生成）。
+- 根 `bun run lint:changed` 与 `bun run lint:changed --committed` 均 0 problem。
+- `packages/app` `bun run test:unit`：3,257 pass / 0 fail（321 files）；`bun run test:browser`：0 fail。
+- `packages/core` `test/config/config.test.ts`：56 pass / 0 fail（含 fork 的 provider 逐条编辑与上游 agents/experimental 补丁）。
+- `packages/desktop` `bun test`：591 pass / 7 skip / 2 fail；失败项仍是 `channel identity for beta/prod`（测试断言上游 `opencode.ai` 更新 feed，fork 的 prod 指向 `omegod`，合并前基线同样失败）。
+- e2e（本地 macOS、Chromium）：
+  - `tabs.spec.ts -g "grouped sidebar"`：8/8。
+  - `timeline-geometry.spec.ts`：18/18。
+  - `settings.spec.ts -g "providers:"`：20/20（含 fork 的自定义 OpenAI / Anthropic 提供商）。
+- 仓库版本跟随上游为 `2.5.1`；本轮未打包，fork 安装包版本待发布时再定。
