@@ -82,6 +82,11 @@ export function isClosedWorker(sessionID: string, metadata: Readonly<Record<stri
   return sessionMarker(sessionID, metadata)?.closed === true
 }
 
+/** A session's metadata with its Code Mode marker closed, keeping whatever else the metadata carries. */
+export function closedMetadata(sessionID: string, metadata: Readonly<Record<string, unknown>> | undefined) {
+  return { ...(metadata ?? {}), [METADATA_KEY]: { childID: sessionID, structured: false, closed: true } }
+}
+
 /**
  * Whether a session is an `agent.start()` worker (or a legacy child marker), from the marker a restart persisted. At
  * boot no worker is open yet, so a notice for one must not be sent with `resume: true` on the strength of the
@@ -144,7 +149,7 @@ export interface StartInput {
   readonly agent?: string
   readonly model?: string
   readonly label?: string
-  readonly gate?: TurnGate
+  readonly gate: TurnGate
   readonly onStart?: (worker: Worker) => Effect.Effect<void>
 }
 
@@ -209,7 +214,7 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/CodeModeAgents") {}
 
-export const layer = Layer.effect(
+const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const current = yield* Ref.make<Implementation | undefined>(undefined)
@@ -257,7 +262,10 @@ export const instructions = (enabled: boolean, canSpawnAgents = true): Instructi
     read: Effect.succeed(!enabled ? Instructions.removed : canSpawnAgents ? guide : llmOnlyGuide),
     render: {
       initial: (text) => text,
-      changed: (previous, current) => (previous === current ? undefined : current),
+      changed: (previous, current) =>
+        current === llmOnlyGuide && previous.startsWith("## agent()")
+          ? `agent() and agent.start() are no longer available in Code Mode scripts; llm() still is.\n\n${current}`
+          : current,
       removed: () => "agent(), agent.start() and llm() are no longer available in Code Mode scripts.",
     },
   })
@@ -271,10 +279,8 @@ export const extension = Extension.make({
         Effect.gen(function* () {
           const input = yield* parseAgent(args)
           const run = yield* runState
-          if (run.stopped !== undefined)
-            return yield* Effect.fail(
-              new Error(`agent() was not started: an earlier call hit a limit (${run.stopped}).`),
-            )
+          const stopped = stoppedError(run)
+          if (stopped !== undefined) return yield* Effect.fail(stopped)
           const implementation = yield* requireImplementation
           const execution = yield* CodeModeExecution.Service
           return yield* implementation.agent.start(input, execution).pipe(recordLimit(run), toError)
@@ -301,10 +307,8 @@ export const extension = Extension.make({
               const run = yield* runState
               const implementation = yield* requireImplementation
               const execution = yield* CodeModeExecution.Service
-              if (run.stopped !== undefined)
-                return yield* Effect.fail(
-                  new Error(`agent() was not started: an earlier call hit a limit (${run.stopped}).`),
-                )
+              const stopped = stoppedError(run)
+              if (stopped !== undefined) return yield* Effect.fail(stopped)
               const scope = Option.getOrUndefined(yield* Effect.serviceOption(Scope.Scope))
               let registered = false
               const register =
@@ -474,6 +478,13 @@ const requireImplementation = Effect.gen(function* () {
   return yield* Effect.fail(new Error("agent() and llm() are not available in this session."))
 })
 
+const notStarted = (kind: "agent" | "llm", stopped: string) =>
+  `${kind}() was not started: an earlier call hit a limit (${stopped}).`
+
+/** The error a call fails with once an earlier call hit a usage or rate limit. */
+const stoppedError = (run: RunState) =>
+  run.stopped === undefined ? undefined : new Error(notStarted("agent", run.stopped))
+
 const recordLimit =
   (run: RunState) =>
   <A>(effect: Effect.Effect<A, CallError>) =>
@@ -492,11 +503,7 @@ const toError = <A>(effect: Effect.Effect<A, CallError>) =>
 // stops the run from starting more calls of either kind: they would fail the same way.
 const gateCall = <A>(run: RunState, kind: "agent" | "llm", retries: number, call: Effect.Effect<A, CallError>) =>
   Effect.gen(function* () {
-    if (run.stopped !== undefined)
-      return yield* new CallError({
-        message: `${kind}() was not started: an earlier call hit a limit (${run.stopped}).`,
-        limit: true,
-      })
+    if (run.stopped !== undefined) return yield* new CallError({ message: notStarted(kind, run.stopped), limit: true })
     const attempt = Effect.suspend(() =>
       run.stopped === undefined
         ? call
@@ -523,8 +530,8 @@ const makeHandle = (run: RunState, worker: Worker) => ({
     if (Result.isFailure(parsed)) return Effect.fail(parsed.failure)
     const parsedOutput = parseOutputResult("handle.ask", parsed.success.options?.schema)
     if (Result.isFailure(parsedOutput)) return Effect.fail(parsedOutput.failure)
-    if (run.stopped !== undefined)
-      return Effect.fail(new Error(`agent() was not started: an earlier call hit a limit (${run.stopped}).`))
+    const stopped = stoppedError(run)
+    if (stopped !== undefined) return Effect.fail(stopped)
     const retries = parsed.success.options?.retries
     return worker
       .ask({
@@ -552,13 +559,7 @@ const AskOptions = Schema.Struct({
   retries: Schema.optional(Retries),
 })
 
-const AgentOptions = Schema.Struct({
-  agent: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  label: Schema.optional(Schema.String),
-  schema: Schema.optional(Schema.Unknown),
-  retries: Schema.optional(Retries),
-})
+const AgentOptions = Schema.Struct({ ...StartOptions.fields, ...AskOptions.fields })
 
 const LlmOptions = Schema.Struct({
   model: Schema.optional(Schema.String),

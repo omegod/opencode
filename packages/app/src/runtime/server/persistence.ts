@@ -29,7 +29,7 @@ const StoredServer = Schema.Union([ServerHttp, ServerHttpBase, Schema.String]).p
   }),
 )
 
-// Project data comes from the server; per server scope, the client keeps only which projects it has used.
+// Project data comes from the server; per server scope, the client keeps only which projects it has used or closed.
 // `projects` is the directory list older builds kept: each scope's entry is migrated to project IDs once the
 // server's list loads, then deleted. Stored `recentlyClosed` and directory-keyed `lastProject` fields are not part
 // of this schema, so decoding drops them.
@@ -47,6 +47,8 @@ export const ServerState = Persistence.struct({
   // Worktrees in the order this client shows projects, per scope. Projects missing from the list keep
   // the server order after the listed ones.
   projectOrder: Persistence.record(Persistence.array(Schema.String)),
+  // Projects closed from this client, until they are used again.
+  closedProjectIDs: Persistence.record(Persistence.array(Schema.String)),
   // The last hostname each server reported, so its name shows before the first health check answers.
   hostnames: Schema.Record(
     Schema.String,

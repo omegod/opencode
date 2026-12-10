@@ -614,11 +614,24 @@ function MessageTimelineView(
     return visibleRows().some((row) => Predicate.isTagged(row, "Thinking") && row.userMessageID === active)
   })
 
+  // A running compaction shows its own Compacting indicator, so Working steps aside for it too.
+  const liveCompaction = createMemo(() => {
+    if (!props.next) return false
+    const active = projection.activeMessageID()
+
+    return projection.rows().some((row) => {
+      if (row.userMessageID !== active || !Predicate.isTagged(row, "Notice")) return false
+      const message = messageByID().get(row.messageID)
+
+      return message?.type === "compaction" && message.status === "running"
+    })
+  })
+
   const working = () => {
     if (!props.next) return showWorking()
     const status = nextStatus()
 
-    return !!status && (status !== "working" || !liveThought())
+    return !!status && (status !== "working" || (!liveThought() && !liveCompaction()))
   }
 
   // Fork: Working renders the scrolling thought line through SessionWorking in both timelines, so the plain label stays
