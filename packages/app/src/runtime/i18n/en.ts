@@ -1125,6 +1125,12 @@ export const dict = {
   "settings.tab.extensions": "Extensions",
   "settings.tab.experimental": "Experimental",
   "settings.experimental.description": "Try experimental features",
+  "settings.experimental.row.conversationOutline.title": "Conversation outline",
+  "settings.experimental.row.conversationOutline.description":
+    "Show an outline beside wide conversations. Hover to preview a prompt and reply, or click to jump to the prompt.",
+  "session.outline.jump": "Jump to prompt {{index}}",
+  "session.outline.empty": "No text reply",
+  "session.outline.running": "Generating a reply…",
   "settings.experimental.row.newTimeline.title": "New timeline",
   "settings.experimental.row.newTimeline.description":
     "A redesigned session timeline that groups what the agent did, with one status line below the turn",

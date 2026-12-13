@@ -2,7 +2,7 @@
 
 分支：`v2-omg`（基于上游 `v2`）。本文件只做版本索引，具体改动记录在 [`specs/v2-omg/`](specs/v2-omg/)。
 
-- 最新发布：`v2.5.1-fork.1`
+- 最新发布：`v2.5.1-fork.2`
 - 仓库版本：跟随上游 `2.5.1`
 - 维护约定：[conventions.md](specs/v2-omg/conventions.md)；构建与发版流程：[release-process.md](specs/v2-omg/release-process.md)
 
@@ -57,6 +57,7 @@
 | [v2.4.3-fork.2](specs/v2-omg/v2.4.3-fork.2.md) | `v2.4.3-fork.2` | New timeline 间距修复、发布              |
 | [v2.4.5-fork.1](specs/v2-omg/v2.4.5-fork.1.md) | `v2.4.5-fork.1` | 合并上游、发布                           |
 | [v2.5.1-fork.1](specs/v2-omg/v2.5.1-fork.1.md) | `v2.5.1-fork.1` | 合并上游、发布                           |
+| [v2.5.1-fork.2](specs/v2-omg/v2.5.1-fork.2.md) | `v2.5.1-fork.2` | 新会话大纲、发布                         |
 
 ## 维护约定
 

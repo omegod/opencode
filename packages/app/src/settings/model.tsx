@@ -156,6 +156,7 @@ const generalSchema = Persistence.struct({
   transcriptMedia: Persistence.optional(Schema.Boolean),
   // The model preset menu in the composer, and how it shows the provider behind each preset. Off until it ships.
   modelPresets: Persistence.optional(Schema.Literals(MODEL_PRESET_STYLES)),
+  conversationOutline: Persistence.optional(Schema.Boolean),
   // The redesigned session timeline, off until it ships.
   newTimeline: Persistence.optional(Schema.Boolean),
   // Flatten Code Mode scripts into native rows in the New timeline, off until it ships.
@@ -586,6 +587,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         wrapCodeBlocks: withFallback(() => store.general?.wrapCodeBlocks, defaultSettings.general.wrapCodeBlocks),
         setWrapCodeBlocks(value: boolean) {
           setStore("general", "wrapCodeBlocks", value)
+        },
+        conversationOutline: withFallback(() => store.general?.conversationOutline, false),
+        setConversationOutline(value: boolean) {
+          setStore("general", "conversationOutline", value)
         },
         newTimeline: withFallback(() => store.general?.newTimeline, false),
         setNewTimeline(value: boolean) {

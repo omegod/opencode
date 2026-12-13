@@ -1293,6 +1293,12 @@ export const dict = {
   "sidebar.recent.unpin": "取消置顶",
   "sidebar.recent.moveUp": "上移",
   "sidebar.recent.moveDown": "下移",
+  "settings.experimental.row.conversationOutline.title": "会话大纲",
+  "settings.experimental.row.conversationOutline.description":
+    "在宽屏会话旁显示大纲。悬停预览提问和回复，点击跳转到对应提问。",
+  "session.outline.jump": "跳转到第 {{index}} 条提问",
+  "session.outline.empty": "暂无文字回复",
+  "session.outline.running": "正在生成回复…",
   "settings.experimental.row.newTimeline.title": "新版时间线",
   "settings.experimental.row.newTimeline.description":
     "重新设计的会话时间线，将智能体的操作分组显示，并在每轮下方显示一行状态",

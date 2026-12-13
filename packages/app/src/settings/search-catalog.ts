@@ -156,6 +156,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
+    label: "settings.experimental.row.conversationOutline.title",
+    target: "settings-conversation-outline",
+    description: "settings.experimental.row.conversationOutline.description",
+    keywords: "conversation outline timeline navigator jump prompt preview",
+  },
+  {
+    tab: "experimental",
     label: "settings.experimental.row.newTimeline.title",
     target: "settings-new-timeline",
     description: "settings.experimental.row.newTimeline.description",

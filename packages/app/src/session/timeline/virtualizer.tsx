@@ -141,6 +141,7 @@ export type TimelineRouteReveal = {
 }
 
 type ViewProps = {
+  overlay?: (viewport: HTMLDivElement, firstRow: Accessor<number>) => JSX.Element
   header: JSX.Element
   headerInset?: JSX.Element
   bottomSpacer?: JSX.Element
@@ -1280,7 +1281,19 @@ export function createTimelineVirtualizer(input: Input) {
           data-slot="session-timeline-visible"
           class="pointer-events-none absolute inset-x-0 top-0"
           style={{ bottom: `${bottomInset()}px` }}
-        />
+        >
+          <Show when={listRoot()} keyed>
+            {(viewport) =>
+              props.overlay?.(viewport, () => {
+                // Re-evaluate after measurements and prepends as well as native scrolling.
+                mountedRows()
+                const offset = (virtualizer.scrollOffset ?? 0) + virtualizer.options.scrollPaddingStart
+
+                return virtualizer.getVirtualItemForOffset(offset)?.index ?? 0
+              })
+            }
+          </Show>
+        </div>
       </div>
     )
   }

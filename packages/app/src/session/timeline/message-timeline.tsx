@@ -23,6 +23,7 @@ import { createSessionTimelineRowRenderer } from "@opencode/session-ui/timeline/
 import { createNextTimelineRowRenderer, laneGap, StatusLane, timelineStatus } from "@opencode/session-ui/timeline-next"
 import { getReadyMarkdown, preloadMarkdown } from "@opencode/session-ui/markdown-cache"
 import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
+import { ConversationOutline } from "../outline/conversation-outline"
 import type { TimelineFollow } from "./follow"
 import { SessionWorking } from "./session-working"
 import { createTimelineVirtualizer, type TimelineRouteReveal } from "./virtualizer"
@@ -85,6 +86,7 @@ type MessageTimelineProps = {
   actions?: SessionUserActions
   scroll: { overflow: boolean; jump: boolean }
   onResumeScroll: (behavior?: ScrollBehavior) => void
+  onJump?: (id: string) => void
   focusComposer?: () => void
   setScrollRef: (el: HTMLDivElement | undefined) => void
   onScheduleScrollState: (el: HTMLDivElement) => void
@@ -709,6 +711,27 @@ function MessageTimelineView(
 
   return (
     <VirtualizedTimeline
+      overlay={(viewport, firstRow) => (
+        <Show
+          when={settings.general.conversationOutline() && props.active && props.centered && props.onJump && sessionID()}
+          keyed
+        >
+          {(id) => (
+            <ConversationOutline
+              sessionID={id}
+              reverted={props.session.data.info()?.revert?.messageID}
+              viewport={viewport}
+              firstRow={firstRow}
+              projection={presentationProjection}
+              pending={(messageID) => data.session.input.has(id, messageID)}
+              presentation={rowInput.presentation}
+              following={props.follow.following()}
+              running={sessionStatus().type === "busy" ? projection.activeMessageID() : undefined}
+              onJump={props.onJump!}
+            />
+          )}
+        </Show>
+      )}
       bottomSpacer={activity(() => !activityRow())}
       deferred={(row) => {
         if (!Predicate.isTagged(row, "AssistantPart") || row.group.type !== "part") return false

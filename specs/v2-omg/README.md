@@ -7,4 +7,6 @@
 - 公共约定见 [conventions.md](./conventions.md)，构建与发版流程见 [release-process.md](./release-process.md)。
 - 新增版本：复制最近一个版本文档的结构，写完在根索引登记。
 
+功能说明：[会话大纲](./conversation-outline.md)。
+
 本目录内容由 `V2_OMG_CHANGES.md` 拆分而来，原始历史见该文件的 Git 历史。

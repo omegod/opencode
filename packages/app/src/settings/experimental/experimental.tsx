@@ -189,6 +189,20 @@ export const SettingsExperimental: Component = () => {
               </div>
             </SettingsRow>
             <SettingsRow
+              title={language.t("settings.experimental.row.conversationOutline.title")}
+              description={language.t("settings.experimental.row.conversationOutline.description")}
+            >
+              <div data-action="settings-conversation-outline">
+                <Switch
+                  checked={settings.general.conversationOutline()}
+                  onChange={settings.general.setConversationOutline}
+                  hideLabel
+                >
+                  {language.t("settings.experimental.row.conversationOutline.title")}
+                </Switch>
+              </div>
+            </SettingsRow>
+            <SettingsRow
               title={language.t("settings.experimental.row.newTimeline.title")}
               description={language.t("settings.experimental.row.newTimeline.description")}
               nested="parent"
