@@ -4,12 +4,16 @@ use crate::tabs::pins::{self, PinRef};
 use opencode_ui::style::{Dot, status_dot};
 use rune::AnimExt;
 
-fn session_title(s: &App, p: &Pal, uid: &str, title: String) -> El {
-    let key = format!("project-title-{uid}");
+fn title_hovered(s: &App, uid: &str) -> bool {
     let state = s.kernel.slots.get(&STATE);
-    let hovered = state.hovered.as_deref() == Some(uid)
+    state.hovered.as_deref() == Some(uid)
         && !matches!(state.drag, Gesture::Project(_) | Gesture::Session(..))
-        && !*s.appearance_state.reduced_motion;
+        && !*s.appearance_state.reduced_motion
+}
+
+fn session_title(s: &App, p: &Pal, uid: &str, title: String, end_min: f32) -> El {
+    let key = format!("project-title-{uid}");
+    let hovered = title_hovered(s, uid);
     let viewport = row()
         .key(key.clone())
         .grow(1.0)
@@ -18,7 +22,13 @@ fn session_title(s: &App, p: &Pal, uid: &str, title: String) -> El {
         .h(20.0)
         .center_y()
         .clip_soft(0.0);
-    if hovered && let Some(width) = rune::memo::layout_with(&key, |r| r[2]) {
+    if hovered
+        && let Some(width) = rune::memo::layout_with(&key, |r| r[2])
+    {
+        // Hover drops the relative time from the end slot's layout, so the title gains that
+        // width; the rest layout only knows the old box, and the slide must use the real one.
+        let end = format!("project-end-{uid}");
+        let width = width + rune::memo::layout_with(&end, move |r| (r[2] - end_min).max(0.0)).unwrap_or(0.0);
         let full = rune::text::measure(&title, &[], ROW, None).0.ceil();
         let overflow = full - width;
         if width > 0.0 && overflow > 1.0 {
@@ -135,6 +145,8 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
             )
         });
     let active = !s.settings_open() && s.current_tab_str() == Some(uid.as_str());
+    let end_min = if pin.is_some() { 42.0 } else { 20.0 };
+    let hovered = title_hovered(s, &uid);
     let mut controls = row().gap(2.0).center_y();
     if let Some(r) = pin.clone() {
         controls = controls.child(
@@ -204,7 +216,7 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
                     .then(|| session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)),
             ),
         )
-        .child(session_title(s, p, &uid, title))
+        .child(session_title(s, p, &uid, title, end_min))
         .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| {
             let hovered = &mut s.kernel.slots.get_mut(&STATE).hovered;
             if inside {
@@ -216,10 +228,11 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
         })
         .child(
             row()
+                .key(format!("project-end-{uid}"))
                 .center()
-                .min_w(if pin.is_some() { 42.0 } else { 20.0 })
+                .min_w(end_min)
                 .h(20.0)
-                .children(rest.map(|e| e.group_opacity(1.0, 0.0)))
+                .children(rest.filter(|_| !hovered))
                 .child(session_view::style::hover_reveal(controls.pin(
                     None,
                     Some(0.0),
