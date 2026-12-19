@@ -16,6 +16,8 @@ pub(super) struct Outline {
     interaction: Interaction,
     reading: Option<String>,
     offset: std::cell::Cell<Option<f32>>,
+    /// Earliest clock to retry the overview index after a failed or stale read.
+    retry_at: f64,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -113,26 +115,50 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
     }
     match &current.state {
         State::Idle if s.pages.first_read_done(sid) => {
+            if s.clock() < current.retry_at {
+                return false;
+            }
+            if s.all_pages_loaded(sid) {
+                s.kernel.slots.get_mut(&SLOT).state = State::Ready;
+                return true;
+            }
+            // Index the recent prompts even when the timeline already shows many of them, so
+            // page eviction or a reloaded transcript can never leave the rail without them.
+            let Source::Live { server, .. } = &*s.source else { return false };
             let sid = sid.to_owned();
-            s.kernel.slots.get_mut(&SLOT).state = State::Ready;
-            if s.all_pages_loaded(&sid) || prompt_ids(s, &sid).len() >= 20 { return true; }
-            let Source::Live { server, .. } = &*s.source else { return true };
             let server = server.clone();
+            let retry_at = s.clock() + 3.0;
             let deliver = s.deliverer();
             let attachment = opencode_i18n::t!("common.attachment");
             if opencode_kit::async_task::spawn_async("outline-index", async move {
                 let history = jump::read_prompts(&server, &sid, &attachment, true).await;
                 deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
-                    if !matches!(&*s.source, Source::Live {server: active, ..} if active.base == server.base) { return; }
+                    let same = matches!(&*s.source, Source::Live { server: active, .. } if active.base == server.base);
+                    let now = s.clock();
                     let data = s.kernel.slots.get_mut(&SLOT);
                     if data.session != sid || !matches!(data.state, State::Loading) { return; }
+                    let history = match history {
+                        Ok(history) if same => history,
+                        _ => {
+                            // Keep what we have; index again once the source settles or the
+                            // server answers, instead of staying on a loading state forever.
+                            data.state = State::Idle;
+                            data.retry_at = retry_at;
+                            tx.wake_after(Duration::from_secs_f64((retry_at - now).max(0.0)));
+                            return;
+                        }
+                    };
                     data.state = State::Ready;
-                    data.history = history.unwrap_or_default();
+                    data.history = history;
                     data.history.sort_by_key(|p| p.created);
                     for item in &mut data.history { item.text.truncate(item.text.floor_char_boundary(512)); }
                     tx.instant();
                 }));
-            }).is_ok() { s.kernel.slots.get_mut(&SLOT).state = State::Loading; }
+            }).is_ok() {
+                s.kernel.slots.get_mut(&SLOT).state = State::Loading;
+            } else {
+                s.kernel.slots.get_mut(&SLOT).retry_at = retry_at;
+            }
             true
         }
         State::Seeking { target, due } => {
