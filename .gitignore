@@ -10,6 +10,7 @@ node_modules
 playground
 tmp
 dist
+dist-fork
 dist-node
 ts-dist
 .turbo

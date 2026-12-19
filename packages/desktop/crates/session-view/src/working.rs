@@ -16,6 +16,7 @@ pub(crate) const STATUS_EXIT: f32 = fade::FADE_OUT;
 mod handoff;
 mod landings;
 mod heading;
+mod latest;
 mod steady;
 mod sweep;
 pub use fade::{Fade, Fades};
@@ -58,6 +59,7 @@ pub struct Working {
     /// Interior-mutable so suppressed sub-settle blips arm their wake timer without dirtying
     /// `Tracked<Working>`; visible transitions still write through `working_state_mut` in `sync`.
     pub(crate) steady: std::cell::RefCell<Steady>,
+    latest: std::cell::RefCell<latest::Summary>,
     /// Synchronized turn-end handoff state for the active session's last lane.
     handoff: Handoff,
     landings: landings::Landings,
@@ -460,7 +462,8 @@ fn steady_due_cached(w: &Working) -> Option<Option<f64>> {
 
 #[inline]
 fn steady_due_for<S: TimelineHost>(s: &S, w: &Working) -> Option<f64> {
-    steady_due_cached(w).unwrap_or_else(|| w.steady.borrow().due(Timing::of(s.knobs())))
+    let due = steady_due_cached(w).unwrap_or_else(|| w.steady.borrow().due(Timing::of(s.knobs())));
+    due.into_iter().chain(w.latest.borrow().due()).reduce(f64::min)
 }
 
 #[inline(never)]
@@ -630,12 +633,11 @@ fn step_steady<S: TimelineHost>(s: &S, clock: f64, new_turn: bool) -> bool {
     let thought_folded = holds && seen.is_some_and(|(id, _)| crate::run_state::thought_folded_in_group(s, id, &detail));
     let w = s.working_state();
     let timing = w.timing_for(s.knobs());
+    let line = latest::step(s, seen, &detail, clock, new_turn);
     let mut steady = w.steady.borrow_mut();
     let event = steady::Event::Seen { active: seen, now: clock, timing, separate, thought_folded };
     let fx = steady::step(&mut steady, event, |shown| match (seen, shown) {
-        (Some((id, LiveActivity::Thinking)), LiveActivity::Thinking) => s.with_transcript(id, |t| {
-            crate::timeline::tail::grouped_live_thoughts(s, t, true, true, &detail).and_then(|lt| lt.heading)
-        }).flatten(),
+        (Some((_, LiveActivity::Thinking)), LiveActivity::Thinking) => line,
         (Some((id, _)), LiveActivity::WaitingBackground) => s.background_wait_detail(id),
         _ => None,
     });

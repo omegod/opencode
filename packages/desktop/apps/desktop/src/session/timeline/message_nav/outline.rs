@@ -2,8 +2,8 @@ use super::{Cursor, MessageNavHost, jump, jump_to, prompt_ids};
 use crate::{App, Source};
 use opencode_kernel::{AppEnv, Slot};
 use opencode_kit::model::{Message, Part};
-use opencode_ui::{focus::FocusExt, palette::Pal};
-use rune::{El, Tx, col, el, row};
+use opencode_ui::{focus::FocusExt, palette::{Elevate, Pal}};
+use rune::{El, Key, TextStyle, Tx, col, el, row, text};
 use std::time::Duration;
 
 pub(super) static SLOT: Slot<Outline> = Slot::new();
@@ -13,7 +13,47 @@ pub(super) struct Outline {
     session: String,
     history: Vec<jump::Prompt>,
     state: State,
-    hover: Option<usize>,
+    interaction: Interaction,
+    reading: Option<String>,
+    offset: std::cell::Cell<Option<f32>>,
+}
+
+#[derive(Default, Clone, Copy)]
+enum Interaction {
+    #[default]
+    Idle,
+    Waiting(usize, f64),
+    Pointer(usize),
+    Keyboard(usize),
+    Closing(usize, f64),
+}
+
+enum Event { Enter(usize), Leave(usize), Focus(usize), Blur(usize), Tick }
+
+impl Interaction {
+    fn step(self, event: Event, now: f64) -> Self {
+        use Interaction::*;
+        match (self, event) {
+            (_, Event::Focus(i)) => Keyboard(i),
+            (Keyboard(i), Event::Blur(j)) if i == j => Idle,
+            (Closing(i, _), Event::Enter(j)) if i == j => Pointer(i),
+            (_, Event::Enter(i)) => Waiting(i, now + 0.12),
+            (Waiting(i, _), Event::Leave(j)) if i == j => Idle,
+            (Pointer(i), Event::Leave(j)) if i == j => Closing(i, now + 0.08),
+            (Waiting(i, due), Event::Tick) if now >= due => Pointer(i),
+            (Closing(_, due), Event::Tick) if now >= due => Idle,
+            _ => self,
+        }
+    }
+}
+
+fn interact(s: &mut App, event: Event, tx: &mut Tx) {
+    let now = s.clock();
+    let data = s.kernel.slots.get_mut(&SLOT);
+    data.interaction = data.interaction.step(event, now);
+    if let Interaction::Waiting(_, due) | Interaction::Closing(_, due) = data.interaction {
+        tx.wake_after(Duration::from_secs_f64((due - now).max(0.0)));
+    }
 }
 
 #[derive(Default)]
@@ -43,6 +83,33 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
         *s.kernel.slots.get_mut(&SLOT) = Outline { session: sid.to_owned(), ..Default::default() };
         tx.wake_after(Duration::from_millis(16));
         return true;
+    }
+    if let Interaction::Waiting(_, due) | Interaction::Closing(_, due) = current.interaction {
+        if s.clock() >= due {
+            interact(s, Event::Tick, tx);
+            return true;
+        }
+        tx.wake_after(Duration::from_secs_f64((due - s.clock()).max(0.0)));
+    }
+    let end = s.timeline_at_end(sid);
+    let offset = (!end).then(|| s.timeline_scroll_offset(sid));
+    if let Some([x, y, w, _]) = s.message_nav().view.get()
+        && current.offset.replace(offset) != offset {
+        if end {
+            tx.keep_on_screen("outline-last");
+            s.kernel.slots.get_mut(&SLOT).reading = None;
+            return true;
+        }
+        let session = sid.to_owned();
+        tx.element_at_in(format!("scroll-{sid}"), x + w * 0.5, y + 100.0, move |s: &mut App, picked, tx| {
+            let data = s.kernel.slots.untracked(&SLOT);
+            if data.session != session || data.offset.get() != offset { return; }
+            if let Some(id) = picked.and_then(|node| super::reading_prompt(s, &session, node.path()))
+                && data.reading.as_ref() != Some(&id) {
+                if matches!(data.interaction, Interaction::Idle) { tx.keep_on_screen(format!("outline-{id}")); }
+                s.kernel.slots.get_mut(&SLOT).reading = Some(id);
+            }
+        });
     }
     match &current.state {
         State::Idle if s.pages.first_read_done(sid) => {
@@ -87,39 +154,90 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 pub(crate) fn view(s: &App, p: &Pal, sid: &str, width: f32) -> Option<El> {
     if !s.settings.conversation_outline.unwrap_or(false) { return None; }
     let nav = s.message_nav();
-    let [_, _, w, _] = nav.page.get()?;
-    if w < 864.0 || w < width + 112.0 { return None; }
+    let [_, top, w, height] = nav.page.get()?;
+    if w < 864.0 || w < width + 64.0 { return None; }
     let data = s.kernel.slots.get(&SLOT);
     if data.session != sid { return None; }
     let transcript = s.transcript(sid)?;
-    let visible = prompt_ids(s, sid);
-    let mut items: Vec<_> = data.history.iter().filter(|item| !transcript.contains_id(&item.id)
-        && s.session_revert(sid).is_none_or(|r| item.id.as_str() < r)).map(|item| (item.id.clone(), item.text.clone())).collect();
-    let mut ids = visible.iter().peekable();
-    for m in &transcript.messages {
-        match m {
-            Message::User { id, text } if ids.peek() == Some(&id) => {
-                ids.next();
-                items.push((id.clone(), text.as_cow().chars().take(120).collect()));
-            }
-            Message::Assistant(a) if let Some((_, preview)) = items.last_mut() && !preview.contains("\n\n") => {
-                if let Some(body) = a.parts.iter().find_map(|part| match part { Part::Text { text } if !text.is_blank() => Some(text.as_cow()), _ => None }) {
-                    preview.push_str("\n\n");
-                    preview.extend(body.chars().take(180));
-                }
-            }
-            _ => {}
-        }
-    }
+    let items: Vec<_> = data.history.iter().filter(|item| !transcript.contains_id(&item.id)
+        && s.session_revert(sid).is_none_or(|r| item.id.as_str() < r)).map(|item| item.id.clone())
+        .chain(prompt_ids(s, sid)).collect();
     if items.len() < 2 { return None; }
-    let mut body = col().key("outline-items").w_full();
-    for (i, (id, preview)) in items.into_iter().enumerate() {
-        let active = matches!(&data.state, State::Seeking { target, .. } if *target == id)
-            || matches!(&nav.cursor, Cursor::Selected { prompt, .. } if *prompt == id);
-        let length = match data.hover.map(|n| n.abs_diff(i)) { Some(0) => 26.0, Some(1) => 17.0, Some(2) => 12.5, _ => 10.0 };
+    let count = items.len();
+    let focus = match data.interaction {
+        Interaction::Waiting(i, _) | Interaction::Pointer(i) | Interaction::Keyboard(i) => Some(i),
+        _ => None,
+    };
+    let card = match data.interaction {
+        Interaction::Pointer(i) | Interaction::Keyboard(i) | Interaction::Closing(i, _) => Some(i),
+        _ => None,
+    };
+    let mut preview_card = None;
+    let mut body = col().key("outline-items").w_full().py(4.0);
+    let wave = rune::Anim::new(rune::Curve::tween(0.15, rune::Easing::EASE_OUT));
+    let end = s.timeline_at_end(sid);
+    let running = s.family_busy(sid);
+    let reading = match &nav.cursor {
+        Cursor::Selected { prompt, seek, .. } if !matches!(seek, super::Seek::Stale) => Some(prompt),
+        _ if end => items.last(),
+        _ => data.reading.as_ref(),
+    };
+    let tab_stop = match data.interaction {
+        Interaction::Keyboard(i) => i,
+        _ => items.iter().position(|id| Some(id) == reading).unwrap_or(0),
+    };
+    for (i, id) in items.iter().enumerate() {
+        let last = i + 1 == count;
+        let seeking = matches!(&data.state, State::Seeking { target, .. } if target == id);
+        let active = reading == Some(id);
+        let (length, opacity, ink) = match focus.map(|n| n.abs_diff(i)) {
+            _ if seeking => (31.2, 1.0, p.text),
+            Some(0) => (31.2, 1.0, p.text),
+            Some(1) => (20.4, 0.86, p.muted),
+            Some(2) => (15.0, 0.72, p.muted),
+            None if active => (12.0, 0.9, p.text),
+            _ if last && running => (12.0, 0.72, p.muted),
+            _ => (12.0, 0.58, p.muted),
+        };
+        let key = format!("outline-{id}");
+        if card == Some(i) && let Some(y) = rune::memo::window_layout_with(&key, |r| r[1]) {
+            let mut messages = transcript.messages.iter();
+            let question = messages.find_map(|m| match m {
+                Message::User { id: mid, text } if mid == id => Some(text.as_cow().chars().take(180).collect::<String>()),
+                _ => None,
+            });
+            let answer = if question.is_some() {
+                messages.take_while(|m| !matches!(m, Message::User { .. })).find_map(|m| {
+                    let Message::Assistant(a) = m else { return None };
+                    a.parts.iter().find_map(|part| match part {
+                        Part::Text { text } if !text.is_blank() => Some(text.as_cow().chars().take(240).collect::<String>()),
+                        _ => None,
+                    })
+                }).unwrap_or_else(|| if running && last { opencode_i18n::t!("rune.outline.running").into() } else { opencode_i18n::t!("rune.outline.empty").into() })
+            } else { String::new() };
+            let question = question.or_else(|| data.history.iter().find(|p| &p.id == id).map(|p| p.text.clone())).unwrap_or_default();
+            let y = (y - top).clamp(4.0, (height - 122.0).max(4.0));
+            preview_card = Some(col().key("outline-preview").absolute(44.0, y).w(310.0).padding(8.0).gap(8.0)
+                .radius(8.0).fill(p.bg_base).elevate(p.floating).inert()
+                .child(text(question).font(TextStyle::new(13.0, 530.0).lh(18.0)).color(p.text).wrap_anywhere().max_lines(2))
+                .children((!answer.is_empty()).then(|| text(answer).font(TextStyle::new(13.0, 400.0).lh(18.0)).color(p.muted).wrap_anywhere().max_lines(3))));
+        }
         let session = sid.to_owned();
-        body = body.child(row().key(format!("outline-{id}")).w_full().h(10.0).center().role("button").label(preview.clone()).help(preview).focus_inset(p)
-            .on_hover_change(move |s: &mut App, inside: bool, _| s.kernel.slots.get_mut(&SLOT).hover = inside.then_some(i))
+        let id = id.clone();
+        let button = row().key(format!("outline-stop-{i}")).w_full().h(10.0).center_y().role("button")
+            .label(format!("{} {}", opencode_i18n::t!("rune.outline.title"), i + 1)).tab_index(if i == tab_stop { 0 } else { -1 }).focus_inset(p)
+            .on_hover_change(move |s: &mut App, inside: bool, tx| interact(s, if inside { Event::Enter(i) } else { Event::Leave(i) }, tx))
+            .on_focus_change(move |s: &mut App, inside: bool, tx| interact(s, if inside { Event::Focus(i) } else { Event::Blur(i) }, tx))
+            .on_key(move |s: &mut App, ev: &rune::KeyEvent, tx: &mut Tx| {
+                let index = match ev.key {
+                    Key::Up => i.saturating_sub(1), Key::Down => (i+1).min(count-1),
+                    Key::Home => 0, Key::End => count-1, _ => return false,
+                };
+                tx.keep_on_screen(format!("outline-stop-{index}"));
+                tx.focus(format!("outline-stop-{index}"), true);
+                interact(s, Event::Focus(index), tx);
+                true
+            })
             .on_press(move |s: &mut App, tx: &mut Tx| {
                 cancel(s);
                 if !jump_to(s, &session, &id, tx) {
@@ -127,8 +245,13 @@ pub(crate) fn view(s: &App, p: &Pal, sid: &str, width: f32) -> Option<El> {
                     s.kernel.slots.get_mut(&SLOT).state = State::Seeking { target: id.clone(), due };
                     tx.wake_after(Duration::from_millis(1));
                 }
-            }).child(el().size(length, 2.0).radius(1.0).fill(if active { p.accent } else { p.icon_muted })));
+            }).child(el().key(if last { "outline-last" } else { "line" }).size(length, 2.0).radius(1.0).fill(ink).opacity(opacity).animate_layout().frame_motion(wave).opacity_motion(wave))
+            .children(seeking.then(|| el().size(5.0, 5.0).radius(2.5).fill(p.accent)));
+        body = body.child(row().key(key).w_full().h(10.0).child(button));
     }
-    let viewport = col().key("outline").pin(Some(8.0), Some(64.0), None, Some(16.0)).w(36.0).paint_order(2);
-    Some(opencode_ui::scroller::scroller("outline-scroll").hidden(viewport, body))
+    let viewport = col().w_full().h(count as f32 * 10.0 + 8.0).shrink().min_h(0.0);
+    let scroll = opencode_ui::scroller::scroller("outline-scroll");
+    let rail = if end { scroll.stick_bottom() } else { scroll }.hidden(viewport, body);
+    Some(col().key("outline").pin(Some(12.0), Some(0.0), None, Some(0.0)).w(36.0).py(48.0)
+        .justify_center().paint_order(2).child(rail).children(preview_card))
 }

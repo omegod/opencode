@@ -225,6 +225,11 @@ fn separate_thought_row(messages: &[Message], detail: &crate::detail::Detail, ex
     false
 }
 
+pub(super) fn scrolling_thought(detail: &crate::detail::Detail) -> bool {
+    use crate::detail::{Category, Placement};
+    detail.placement(Category::Thinking) == Placement::Grouped && !detail.expanded(Category::Thinking)
+}
+
 /// Whether a projected trailing live `Block::Thought` owns the status slot for `t`. A grouped
 /// thought can acquire ink before the label dwell expires; the poll timer and the lane must agree
 /// on the first frame the row actually exists.
@@ -239,8 +244,8 @@ pub(crate) fn thought_row<S: TimelineHost>(s: &S, t: &Transcript, busy: bool, ac
             activity == Some(LiveActivity::Thinking)
                 && separate_thought_row(&t.messages, &settings, s.is_session_executing(session))
         }
-        crate::detail::Placement::Grouped
-            if !matches!(activity, Some(LiveActivity::Retrying | LiveActivity::WaitingUser(_))) =>
+        crate::detail::Placement::Grouped if !scrolling_thought(&settings)
+            && !matches!(activity, Some(LiveActivity::Retrying | LiveActivity::WaitingUser(_))) =>
         {
             crate::working::walk_trailing_thoughts(&t.messages, &settings, s.is_session_executing(session), |_, _, body, _| body.is_blank())
         }
@@ -283,19 +288,6 @@ pub(super) fn lane_state<S: TimelineHost>(
         f.visible_mask(tk)
     });
     Lane { state, working, thought_row, copy, mask, words, heading, retry }
-}
-
-/// A nonblank trailing thought owns a measured Thought row, even when grouped.
-pub(crate) fn grouped_live_thoughts<'a, S: TimelineHost>(
-    s: &S, t: &'a Transcript, turn_running: bool, is_thinking: bool, detail: &crate::detail::Detail,
-) -> Option<crate::working::LiveThoughts<'a>> {
-    if !turn_running || !is_thinking
-        || detail.placement(crate::detail::Category::Thinking) != crate::detail::Placement::Grouped
-        || s.session_revert(&t.session).is_some()
-    {
-        return None;
-    }
-    crate::working::live_thoughts(&t.messages, detail, s.is_session_executing(&t.session))
 }
 
 /// Both the memo key and the row must agree on static opacity vs a Live binding.

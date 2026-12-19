@@ -180,6 +180,12 @@ impl opencode_ui::popup::PopupHost for App {
     }
 
     fn project_badge(&self, p: &Pal, dir: &str) -> Option<El> {
+        if let Some((server, dir)) = dir.split_once('\0') {
+            let server = opencode_kit::servers::ServerKey::new(server);
+            let project = self.checkout.parked_project_for_dir(&server, None, dir);
+            let project = if &server == crate::servers::runtime::active(self) { self.project_at(dir) } else { project.as_ref() };
+            return Some(crate::icons::badge(self, p, project, &crate::view::project_or_dir(project, dir)));
+        }
         let project = self.project_at(dir);
         Some(crate::icons::badge(self, p, project, &crate::view::project_or_dir(project, dir)))
     }

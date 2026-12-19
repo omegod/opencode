@@ -428,7 +428,7 @@ fn vertical_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], ctx: Ver
         .hash(&mut h);
     let header_row = rune::memo(hdr_key.as_str(), h.finish(), || {
         let marker = group_marker(p, g.color, hidden, true, ctx.rtl);
-        let label_el = super::section_head::fade(text(g.name.clone()).font(UI_MED).color(p.text).shrink().min_w(0.0), UI_MED).dir(rune::Direction::Auto);
+        let label_el = super::section_head::fade(text(g.name.clone()).font(super::project_tabs::ROW).color(p.text).shrink().min_w(0.0), super::project_tabs::ROW).dir(rune::Direction::Auto);
         let (toggle_id, ctx_id, trigger_id) = (g.id.clone(), g.id.clone(), g.id.clone());
         let (trigger_key, ctx_key) = (menu_key.clone(), menu_key.clone());
         let toggle_key = format!("pin-group-trigger-{}", g.id);

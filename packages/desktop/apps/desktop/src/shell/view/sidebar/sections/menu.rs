@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::popup::{self, Item, Menu};
-use crate::projects::ProjectsHost;
 use crate::session_menu::{self, Line};
 use crate::tabs::sections as sec;
 use opencode_i18n::{plural, t};
@@ -235,63 +234,6 @@ pub(super) fn header(s: &mut App, id: &str, at: PopupAnchor, tx: &mut Tx) {
             Some("rename") => sec::start_rename(s, &id, tx),
             Some("toggle") => sec::toggle(s, &id, tx),
             Some("remove") => sec::remove_section(s, &id, tx),
-            Some("close") => sec::close_tabs(s, &open, tx),
-            _ => {}
-        }
-    });
-}
-
-/// A right-click on a Group by Project header: the fork's grouped-sidebar menu (edit the project,
-/// its sessions, move the group, close its tabs) and a new session in its folder.
-pub(super) fn group_header(s: &mut App, id: &str, at: PopupAnchor, tx: &mut Tx) {
-    let Some(section) = sec::state(s).doc.get(id).cloned() else { return };
-    let open: Vec<String> = section.members.iter().filter(|u| s.tab(u).is_some()).cloned().collect();
-    let Some(tab) = open.first().and_then(|u| s.tab(u)) else { return };
-    let server = tab.server.clone();
-    let dir = crate::view::tab_strip::face(s, tab).project.map_or_else(|| tab.directory.clone(), |pr| pr.directory.clone());
-    let project = id != sec::model::GROUP;
-    let groups: Vec<String> = sec::grouping(s).groups.into_iter().map(|(gid, _)| gid).collect();
-    let Some(pos) = groups.iter().position(|g| g == id) else { return };
-    let mut menu = Menu::new(section.name.clone()).min_width(192.0).item(Item::new("new", t!("rune.projectTabs.new")));
-    if project {
-        menu = menu
-            .item(Item::new("edit", t!("common.edit")))
-            .item(Item::new("sessions", t!("rune.projectTabs.sessions")));
-    }
-    let menu = menu
-        .separator()
-        .item(Item::new("up", t!("rune.projectTabs.moveUp")).enabled(pos > 0))
-        .item(Item::new("down", t!("rune.projectTabs.moveDown")).enabled(pos + 1 < groups.len()))
-        .separator()
-        .item(Item::new("close", t!("common.close")).enabled(!open.is_empty()));
-    tx.instant();
-    popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
-        tx.instant();
-        match picked {
-            Some("new") => s.open_draft_in(&server, &dir, tx),
-            Some("edit") => {
-                let Some(pid) = s.project_at(&dir).map(|p| p.id.to_string()) else { return };
-                s.switch_server(&server);
-                s.open_project_settings(&server, &pid, tx);
-            }
-            Some("sessions") => {
-                let Some(pid) = s.project_at(&dir).map(|p| p.id.to_string()) else { return };
-                s.switch_server(&server);
-                s.go_home(tx);
-                if s.home_selected_id().as_deref() != Some(pid.as_str()) {
-                    s.toggle_home_project(&pid, tx);
-                }
-            }
-            Some(step @ ("up" | "down")) => {
-                let to = if step == "up" { pos.checked_sub(1) } else { Some(pos + 1).filter(|i| *i < groups.len()) };
-                let Some(to) = to else { return };
-                let mut order = groups.clone();
-                let gid = order.remove(pos);
-                order.insert(to, gid);
-                sec::state_mut(s).group_order = order;
-                sec::update(s, |_| {});
-                tx.animated();
-            }
             Some("close") => sec::close_tabs(s, &open, tx),
             _ => {}
         }

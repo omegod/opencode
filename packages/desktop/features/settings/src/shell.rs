@@ -400,13 +400,18 @@ fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page) -> El {
         .fill(if on { p.layer3 } else { Color::TRANSPARENT })
         // Under the pointer a row that isn't the open page takes `bg-layer-01` and the base ink,
         // over 120 ms (`transition: background-color, color 120ms ease-in-out`).
-        .hover(if on { p.layer3 } else { p.layer1 })
+        .hover(if on { p.layer3 } else { nav_hover(p) })
         .hover_group()
         .hover_motion(NAV_FADE, NAV_FADE)
         .on_press(move |s: &mut H, tx: &mut Tx| press_nav_item(s, &to, tx))
         .on_drag(move |s: &mut H, d: &mut Drag, tx: &mut Tx| drag_nav_item(s, &pressed, d, tx))
         .child(icon(glyph(s, page), 16.0).color(ink).group_color(p.text))
         .child(text(label).font(TAB).color(ink).group_color(p.text).truncate())
+}
+
+fn nav_hover(p: &Pal) -> rune::Color {
+    // OpenCode2's light panel and layer 01 share the same background.
+    if !p.dark && p.theme == opencode_ui::themes::index(opencode_ui::themes::TRANSLUCENT) { p.hover } else { p.layer1 }
 }
 
 fn press_back(host: &mut dyn SettingsHost, project: bool, tx: &mut Tx) {
@@ -435,7 +440,7 @@ fn back_button<H: SettingsHost + 'static>(p: &Pal, project: bool) -> El {
         .self_start()
         .focus_default(p)
         .hover_group_focus()
-        .hover(p.layer1)
+        .hover(nav_hover(p))
         .on_press(move |s: &mut H, tx: &mut Tx| press_back(s, project, tx))
         .child(icon(&ic::ARROW_LEFT, 16.0).mirror_in_rtl().color(p.muted).group_color(p.text))
         .child(text(words).font(BACK).color(p.muted).group_color(p.text))

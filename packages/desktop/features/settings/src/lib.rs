@@ -336,11 +336,6 @@ impl Settings {
         // untouched; migrate them to the new default OpenMono (`opencode#64797`).
         let code_font = v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono");
         let strings = |val: &Value| -> Vec<String> { val.as_array().map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect()).unwrap_or_default() };
-        let mut new_navigation = new_navigation::NavigationSettings::from_json(&v["newNavigation"]);
-        // Fork: the grouped tab sidebar (groupTabsByProject) becomes Manual's Group by Project.
-        if v["groupTabsByProject"].as_bool() == Some(true) && v["newNavigation"]["manualGroupBy"].is_null() {
-            new_navigation.manual_group_by = new_navigation::ManualGroupBy::Project;
-        }
         Settings {
             show_agent: v["showAgentPicker"].as_bool().unwrap_or(true),
             scheme: Scheme::ALL.into_iter().find(|s| Some(s.name()) == v["appearance"].as_str()).unwrap_or_default(),
@@ -421,7 +416,7 @@ impl Settings {
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),
             scroll_to_bottom_on_submit: v["scrollToBottomOnSubmit"].as_bool().unwrap_or(d.scroll_to_bottom_on_submit),
             file_links: FileLinks::parse(v["fileLinks"].as_str()),
-            new_navigation,
+            new_navigation: new_navigation::NavigationSettings::from_json(&v["newNavigation"]),
         }
     }
 
@@ -433,6 +428,7 @@ impl Settings {
 
     /// The shell layout: top tabs for Tabs, the side column for the Sidebar.
     pub fn effective_tab_layout(&self) -> TabLayout {
+        if self.group_tabs_by_project == Some(true) { return TabLayout::Vertical; }
         match self.new_navigation.mode {
             new_navigation::NavMode::Tabs => TabLayout::Horizontal,
             new_navigation::NavMode::Sessions => TabLayout::Vertical,

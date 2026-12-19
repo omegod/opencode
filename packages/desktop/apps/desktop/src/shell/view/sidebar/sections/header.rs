@@ -6,10 +6,9 @@
 
 use super::*;
 use super::super::section_head;
-use crate::projects::ProjectsHost;
 use crate::tabs::sections::{self as sec, Drop, FIELD, LIVE, SECTIONS, Section, naming};
 use opencode_i18n::t;
-use rune::{Drag, Key, PointerPress};
+use rune::{Drag, Key};
 use rune_kit::shell::TabItemStatus;
 
 /// The header's height (`model::HEAD_H`), and the name field's inside it.
@@ -67,7 +66,7 @@ fn wire_header_actions(node: El, id: &str) -> El {
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| sec::header_drag(s, &drag_id, d, tx));
     // A project's group folds and moves among the groups; its name comes from the project.
     if sec::model::is_group(id) {
-        return node.on_secondary_press(move |s: &mut App, press: PointerPress, tx: &mut Tx| super::menu::group_header(s, &menu_id, press.into(), tx));
+        return node;
     }
     node.on_double_press(move |s: &mut App, tx: &mut Tx| sec::start_rename(s, &rename_id, tx))
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| super::menu::header(s, &menu_id, press.into(), tx))
@@ -132,7 +131,7 @@ fn target_tint(p: &Pal, direct: bool, member: bool) -> Option<(Color, f32)> {
     }
 }
 
-/// A project group's avatar (Group by Project): the project's badge, or a folder for no project.
+/// A project's group's avatar (Group by Project): the project's badge, or a folder for no project.
 fn group_avatar(s: &App, p: &Pal, section: &Section, tabs: &[usize]) -> El {
     let project = tabs.first().and_then(|&i| s.tabs.get(i)).and_then(|t| crate::view::tab_strip::face(s, t).project);
     let inner = if section.id == sec::model::GROUP {
@@ -141,20 +140,6 @@ fn group_avatar(s: &App, p: &Pal, section: &Section, tabs: &[usize]) -> El {
         crate::icons::badge(s, p, project, &section.name)
     };
     el().key("avatar").size(16.0, 16.0).center().child(inner)
-}
-
-/// A project group's +: a new session in that project's folder (the fork's grouped sidebar).
-fn group_new_button(s: &App, p: &Pal, tabs: &[usize]) -> Option<El> {
-    let tab = tabs.first().and_then(|&i| s.tabs.get(i))?;
-    let server = tab.server.clone();
-    let dir = crate::view::tab_strip::face(s, tab).project.map_or_else(|| tab.directory.clone(), |pr| pr.directory.clone());
-    Some(
-        row().key("new").role("button").label_static(t!("rune.projectTabs.new")).help(t!("rune.projectTabs.new"))
-            .size(super::row::SLOT, super::row::SLOT).center().radius(4.0)
-            .focus_inset(p).hover(p.hover).press(p.pressed)
-            .on_press(move |s: &mut App, tx: &mut Tx| s.open_draft_in(&server, &dir, tx))
-            .child(icon(&ic::PLUS, 14.0).color(p.icon_muted)),
-    )
 }
 
 /// `options` puts the List options button before the end slot (the list's first header).
@@ -184,11 +169,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
     let status = collapsed.then(|| mark(s, tabs)).flatten();
     let marked = status.is_some();
     let (draft_el, slot, hidden_draft) = collapsed_tail(s, p, tabs, collapsed, status, !group);
-    let slot = if group {
-        row().key("group-tail").gap(3.0).center_y().children(group_new_button(s, p, tabs)).child(slot)
-    } else {
-        slot.child(remove_button(p, &section.id))
-    };
+    let slot = if group { slot } else { slot.child(remove_button(p, &section.id)) };
     let end = section_head::tail(draft_el, slot);
     let avatar = group.then(|| group_avatar(s, p, section, tabs));
     let (wash, ring) = target_tint(p, hd.direct, hd.member).unwrap_or((Color::TRANSPARENT, 0.0));

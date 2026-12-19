@@ -8,6 +8,7 @@ use super::*;
 use crate::layout_state::SidebarPeekState;
 use opencode_i18n::t;
 
+pub(crate) mod project_tabs;
 mod dock;
 pub(crate) mod list_stamp;
 mod peek_chrome;
@@ -166,7 +167,7 @@ pub(crate) fn sidebar(s: &App, p: &Pal) -> El {
         .key("sidebar-inner")
         .w(surface)
         .pin(start, Some(row_h), (!peek_shown).then_some(GAP_ROOM), Some(0.0))
-        .fill(if !peek_shown && s.settings.theme == crate::themes::TRANSLUCENT { p.bg_deep.alpha(0.0) } else { p.bg_deep })
+        .fill(if !peek_shown && s.effective_theme_id() == crate::themes::TRANSLUCENT && p.bg_deep.a < 1.0 { Color::TRANSPARENT } else { p.bg_deep })
         .frame_motion(slide)
         .motion_snaps()
         .opacity(inner_opacity)
@@ -345,6 +346,9 @@ fn contents_region(s: &App, p: &Pal, top: f32, peek_shown: bool) -> El {
 /// share it, navigation actions, then the tabs (or the inbox).
 fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash::Hash) -> El {
     let chrome = chrome();
+    if s.settings.group_tabs_by_project == Some(true) {
+        return project_tabs::view(s, p, top, peek_shown);
+    }
     let show_actions = s.nav_surface() != crate::tabs::actions::NavSurface::Sessions;
     let actions_el = show_actions.then(|| {
         let settings_open = s.settings_open();

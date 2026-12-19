@@ -203,9 +203,7 @@ pub(crate) fn warm_launch_theme() {
             || crate::flag("--live")
             || (crate::harness_writes() && crate::realtime()));
     let saved = use_saved.then(load_cached_settings);
-    let theme_id = crate::arg("--color-theme")
-        .or_else(|| saved.as_ref().map(|s| s.theme.clone()))
-        .unwrap_or_else(|| crate::themes::DEFAULT.to_owned());
+    let theme_id = launch_theme(saved.as_ref());
     let scheme = crate::arg("--scheme")
         .map(|name| crate::settings::Scheme::parse(&name))
         .or_else(|| saved.as_ref().map(|s| s.scheme))
@@ -230,6 +228,19 @@ pub(crate) fn warm_launch_theme() {
             }
         }
     }
+}
+
+fn launch_theme(saved: Option<&crate::settings::Settings>) -> String {
+    crate::arg("--color-theme")
+        .or_else(|| saved.map(|s| s.theme.clone()))
+        .unwrap_or_else(|| crate::themes::DEFAULT.to_owned())
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn launch_transparent() -> bool {
+    // The prewarmer sets a thread-local palette, invisible to the window builder.
+    let saved = (crate::arg("--fixture").is_none() && !crate::demo::requested()).then(load_cached_settings);
+    launch_theme(saved.as_ref()) == crate::themes::TRANSLUCENT
 }
 
 /// The families a window opens with: the saved settings (a fixture run's are the defaults),

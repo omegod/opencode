@@ -349,6 +349,13 @@ pub(super) fn phase_rows(
         (f != key).then(|| f.into_boxed_str())
     };
     for (i, mut b) in blocks.into_iter().enumerate() {
+        // The collapsed live thought is already shown in the scrolling status lane.
+        // Filter before measuring rows, keeping the original block indices for tools.
+        if live && i + 1 == block_count && matches!(&b, Block::Thought { live: true, .. })
+            && super::super::tail::scrolling_thought(detail)
+        {
+            continue;
+        }
         let tool = !matches!(b, Block::Text { .. });
         let pt = part_gap(prev, tool);
         if direct

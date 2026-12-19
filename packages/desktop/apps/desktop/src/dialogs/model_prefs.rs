@@ -183,7 +183,10 @@ fn hydrate_store(s: &mut App, store: Store) {
             s.composer_ext.pickers.presets_store = load_presets();
             s.composer_ext.pickers.clear_items_cache();
         }
-        Store::Pins => crate::tabs::pins::restore(s),
+        Store::Pins => {
+            crate::tabs::pins::restore(s);
+            crate::view::sidebar::project_tabs::restore(s);
+        }
         Store::Sections => crate::tabs::sections::restore(s),
         Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
         Store::OpenIn => s.load_open_in(),

@@ -462,7 +462,7 @@ pub(super) struct BuildHooks<'a> {
 }
 
 #[inline(never)]
-pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &BuildHooks<'_>) -> El {
+pub(super) fn build_inner(p: &Pal, menu: &Menu, mut params: BuildParams, hooks: &BuildHooks<'_>) -> El {
     let mut list = popover::List::new(
         &menu_name(params.level, "popup-rows", "popup-sub-rows"),
         menu.list_look(),
@@ -506,7 +506,12 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
                     project_badge,
                 );
                 let row = (hooks.item_row)(item_look, o, n);
-                list.row(if i.enabled { takes_focus(row) } else { row });
+                let row = if i.enabled { takes_focus(row) } else { row };
+                if menu.pinned_last && n + 1 == menu.entries.len() {
+                    params.footer.insert(0, row);
+                } else {
+                    list.row(row);
+                }
             }
             Entry::Separator => {
                 let (line, h) = build_separator(p, menu.card, n);

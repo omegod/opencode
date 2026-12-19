@@ -430,7 +430,7 @@ impl App {
     /// Whether the active layout lists sessions rather than open tabs, surfacing drafts in a
     /// dedicated Drafts section (the Sidebar's list).
     pub(crate) fn uses_drafts_section(&self) -> bool {
-        self.settings.new_navigation.recent_list()
+        self.settings.group_tabs_by_project != Some(true) && self.settings.new_navigation.recent_list()
     }
 
     fn dispose_empty_draft_state(&mut self, id: String) {
@@ -763,14 +763,11 @@ impl App {
         self.current_tab_str().map(str::to_owned)
     }
 
-    /// The active session/tab list layout currently presented by the window chrome.
-    ///
-    /// Shared by `view::sidebar::list` and `nav_order` / `nav_current` / `nav_select` so
-    /// keyboard shortcuts (⌥↑/⌥↓, ⌃Tab, ⌘1–⌘9, ⌥⇧↑/⌥⇧↓) always match the visible sidebar order.
+    /// Shared by the sidebar and keyboard navigation so shortcuts match the visible order.
     /// The Sidebar sorted by Manual is side tabs (`NavSurface::Tabs` in the vertical layout).
     pub(crate) fn nav_surface(&self) -> NavSurface {
         if self.narrow() { return NavSurface::Narrow; }
-        if self.settings.new_navigation.recent_list() { NavSurface::Sessions } else { NavSurface::Tabs }
+        if self.uses_drafts_section() { NavSurface::Sessions } else { NavSurface::Tabs }
     }
 
     /// The exact top-to-bottom (or left-to-right for top tabs) visible session/draft order shown by
@@ -778,6 +775,7 @@ impl App {
     pub(crate) fn nav_order(&self) -> Vec<String> {
         let order = match self.nav_surface() {
             NavSurface::Sessions => crate::shell::navigation::list::visible_uids(self),
+            NavSurface::Tabs if self.settings.group_tabs_by_project == Some(true) => crate::view::sidebar::project_tabs::order(self),
             NavSurface::Tabs => crate::shell::navigation::tabs::visible_uids(self),
             NavSurface::Narrow => self.tabs.iter().filter(|t| self.tab_in_strip(t)).map(Tab::uid).collect(),
         };

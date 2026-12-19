@@ -341,6 +341,7 @@ pub struct Menu {
     /// `popover::place` (`anchored_fit`) show every item (including separators and optional
     /// actions) and clamp to viewport bounds.
     pub(super) max_h: MaxHeight,
+    pub(super) pinned_last: bool,
     pub(super) look: Look,
     /// Which side of an element it opens on, flipping when it doesn't fit.
     pub(super) side: Side,
@@ -390,6 +391,7 @@ impl Menu {
             min_w: MIN_W,
             width: None,
             max_h: MaxHeight::Unbounded,
+            pinned_last: false,
             look: Look::Menu,
             side: Side::Bottom,
             remembers_focus: false,
@@ -522,6 +524,13 @@ impl Menu {
     pub fn rows_before_scroll(mut self, rows: f32) -> Menu {
         self.max_h = MaxHeight::Rows(rows);
         self
+    }
+
+    /// Keep the last action in keyboard order but outside the scrolling list.
+    pub fn pinned_action(mut self, item: Item, list_height: f32) -> Menu {
+        self.max_h = MaxHeight::Fixed(list_height);
+        self.pinned_last = !self.entries.is_empty();
+        self.item(item)
     }
 
     /// A row titled `title` that opens `menu` beside it; its items answer the same `pick`.

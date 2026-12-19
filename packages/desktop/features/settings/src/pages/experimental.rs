@@ -10,7 +10,6 @@ use opencode_kit::servers::ServerKey;
 use super::{header, page};
 use crate::host::SettingsHost;
 use crate::jobs::{SettingsJob, SettingsRequest};
-use crate::new_navigation::ManualGroupBy;
 use crate::preferences::{self, PreferenceKey, PreferencePage, PreferenceRow};
 use crate::{Settings, list};
 
@@ -104,7 +103,12 @@ pub const PREFERENCES: &[PreferenceRow] = &[
     exp_switch("settings-sources", "sources-switch", key!("rune.settings.experimental.row.sources.title"), key!("rune.settings.experimental.row.sources.description"), Settings::sources, |x, on| x.sources = Some(on), "sources web search citations pages links"),
     exp_switch("settings-find-previews", "find-previews-switch", key!("rune.settings.experimental.row.findPreviews.title"), key!("rune.settings.experimental.row.findPreviews.description"), Settings::find_previews, |x, on| x.find_previews = Some(on), "find search preview matches results wheel marker rail jump"),
     exp_switch("settings-outline", "conversation-outline-switch", key!("rune.outline.title"), key!("rune.outline.description"), |x| x.conversation_outline.unwrap_or(false), |x, on| x.conversation_outline = Some(on), "conversation outline jump prompts"),
-    exp_switch("settings-project-tabs", "project-tabs-switch", key!("rune.projectTabs.title"), key!("rune.projectTabs.description"), |x| x.new_navigation.manual_group_by == ManualGroupBy::Project, |x, on| x.new_navigation.manual_group_by = if on { ManualGroupBy::Project } else { ManualGroupBy::None }, "classic group tabs by project sidebar sections manual list options"),
+    PreferenceRow::switch_host_tx(PreferencePage::Experimental, PreferenceKey::new("settings-project-tabs", "project-tabs-switch"),
+        key!("rune.projectTabs.title"), key!("rune.projectTabs.description"), |x| x.group_tabs_by_project.unwrap_or(false),
+        |host, on, tx| {
+            crate::change_settings(host, |x| x.group_tabs_by_project = Some(on));
+            host.sync_tab_layout(tx);
+        }).keywords("group tabs by project sidebar"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
 ];

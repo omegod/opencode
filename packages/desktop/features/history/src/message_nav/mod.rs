@@ -8,7 +8,6 @@
 pub mod jump;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -260,10 +259,7 @@ pub fn prepare_navigate(host: &mut dyn MessageNavHost, offset: i32, tx: &mut Tx)
 
 /// Completes a message step after `Tx::element_at_in` resolves the element path under the probe.
 pub fn navigate_picked(host: &mut dyn MessageNavHost, sid: &str, picked_path: Option<&str>, offset: i32, tx: &mut Tx) {
-    let current = picked_path.and_then(|path| {
-        let turns = prompt_turns(host, sid);
-        path.split('/').find_map(|key| turns.get(key).cloned())
-    });
+    let current = picked_path.and_then(|path| reading_prompt(host, sid, path));
     jump_by(host, sid, current, offset, tx);
 }
 
@@ -409,22 +405,22 @@ pub(crate) fn prompt_list(host: &dyn MessageNavHost, sid: &str) -> Rc<[(String, 
 }
 
 /// Each row's prompt: the one whose turn it's in. Steers still waiting clear the current turn.
-fn prompt_turns(host: &dyn MessageNavHost, sid: &str) -> HashMap<String, String> {
-    let Some(t) = host.transcript(sid) else { return HashMap::new() };
-    let Some(rows) = host.timeline_rows(sid) else { return HashMap::new() };
-    let mut turns = HashMap::new();
-    let mut current: Option<String> = None;
+/// Resolve the reading position without allocating a map of every row on each scroll.
+pub fn reading_prompt(host: &dyn MessageNavHost, sid: &str, path: &str) -> Option<String> {
+    let t = host.transcript(sid)?;
+    let rows = host.timeline_rows(sid)?;
+    let mut current = None;
     for r in rows.iter() {
         if matches!(r.content, RowContent::Pending { .. }) {
             current = None;
         } else if let Some(id) = row_prompt_id(t, &r.content) {
-            current = Some(id.to_owned());
+            current = Some(id);
         }
-        if let Some(id) = &current {
-            turns.insert(r.key.clone(), id.clone());
+        if path.split('/').any(|key| key == r.key) {
+            return current.map(str::to_owned);
         }
     }
-    turns
+    None
 }
 
 /// Moves a step's seek on: puts a revealed prompt at the timeline's top the frame after its

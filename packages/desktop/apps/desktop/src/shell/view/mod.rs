@@ -248,17 +248,18 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
         .children(s.kernel.overlay_dispatcher.render_all(s, cx))
         .children(crate::overlays::target::host_layers())
         .children(splash::view(s, p, cx, safe, reduced));
-    // Every `view::app()` window is opaque (transparent aux windows use their own view in
-    // `plugin_host/aux_windows/host.rs`), so filling `zoom` (`app_root()`) with opaque `p.bg_deep`
-    // aligns `RuntimeCore::clear_color()` with `instances[0]` and lets `cleared_ground_range` skip
-    // the full-screen ground quad. Translucent plugin themes (`bg_deep.a < 1.0`) stay on inner
-    // ground nodes so they keep blending over black rather than over solid RGB.
+    // Opaque themes fill `zoom` to match the render pass clear. On macOS keep the
+    // glass behind the inner chrome tint: native materials replace their own fill.
     let [top, right, bottom, left] = safe;
     let has_safe = top + right + bottom + left > 0.0;
     let root = el().key("zoom");
     #[cfg(target_os = "macos")]
-    let root = if s.settings.theme == crate::themes::TRANSLUCENT && !p.forced {
-        root.system_material(rune::SystemMaterial::Sidebar)
+    let root = if s.effective_theme_id() == crate::themes::TRANSLUCENT && !p.forced {
+        // Popover selects Active rather than FollowsWindowActiveState, as in Electron.
+        root.system_material_with(
+            rune::SystemMaterial::Popover,
+            rune::MaterialParams::new().macos_material(rune::MacVisualEffectMaterial::UnderWindowBackground),
+        )
     } else { root };
     let root = if has_safe { root.pt(top).pr(right).pb(bottom).pl(left) } else { root };
     let root = if p.bg_deep.a >= 1.0 || has_safe { root.fill(p.bg_deep) } else { root };
@@ -708,6 +709,9 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     // The subagent activity list and its full-window dismiss layer mount on this column,
     // outside the page. It also owns the side and bottom panes, so drops there reach the prompt.
     let window = crate::dropzone::screen(window, covered);
+    // One 60% chrome layer over the native material, as Electron's `--v2-background-bg-chrome`
+    // does. Compositing the former two sidebar tints into one 84% layer (1 - (1 - 0.6)^2) made
+    // the blur almost opaque.
     let window = if p.bg_deep.a < 1.0 { window.fill(p.bg_deep) } else { window };
     crate::plugin_host::services::shaders::sync_statuses(s, cx);
     let window = crate::plugin_host::services::shaders::apply(s, opencode_plugin_spec::ShaderTarget::Window, window);

@@ -61,6 +61,8 @@ fn option_key(id: &str) -> String {
 }
 
 pub fn dispatch(host: &mut dyn SettingsHost, event: Event, tx: &mut Tx) {
+    #[cfg(target_os = "macos")]
+    let before = glass(host);
     let effects = host.settings_pages_mut().theme_picker.step(event);
     for eff in effects {
         match eff {
@@ -76,6 +78,15 @@ pub fn dispatch(host: &mut dyn SettingsHost, event: Event, tx: &mut Tx) {
             Effect::OverlayClosed => host.on_overlay_closed(OVERLAY_ID),
         }
     }
+    #[cfg(target_os = "macos")]
+    if before != glass(host) {
+        tx.set_window_transparent(!before);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn glass(host: &dyn SettingsHost) -> bool {
+    host.settings_pages().theme_picker.preview_id().unwrap_or(&host.settings().theme) == themes::TRANSLUCENT
 }
 
 /// Closes the picker without restoring focus (used when leaving Appearance or closing Settings).
@@ -83,8 +94,12 @@ pub fn dispose(host: &mut dyn SettingsHost) {
     if !host.settings_pages().theme_picker.is_open() {
         return;
     }
-    let mut tx = Tx::default();
-    dispatch(host, Event::Disposed, &mut tx);
+    // Leaving Settings has no live Tx; restore the native surface on the owning window.
+    #[cfg(target_os = "macos")]
+    let restore = glass(host) != (host.settings().theme == themes::TRANSLUCENT);
+    dispatch(host, Event::Disposed, &mut Tx::default());
+    #[cfg(target_os = "macos")]
+    if restore { host.restore_theme_surface(); }
 }
 
 /// Advances hover warmup / settle timers so live theme previews apply smoothly.

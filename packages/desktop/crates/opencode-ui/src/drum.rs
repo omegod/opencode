@@ -69,7 +69,6 @@ pub struct Drum<'a> {
     delay: f32,
     extend: bool,
     shrink: bool,
-    follow_tail: bool,
     reduced: bool,
     face: Option<FaceFn<'a>>,
     measure: Option<MeasureFn<'a>>,
@@ -89,7 +88,6 @@ impl<'a> Drum<'a> {
             delay: 0.0,
             extend: false,
             shrink: false,
-            follow_tail: false,
             reduced: false,
             face: None,
             measure: None,
@@ -159,11 +157,6 @@ impl<'a> Drum<'a> {
     /// Custom face renderer `|words, is_current| -> El` (e.g. shimmering status labels).
     pub fn face(mut self, f: &'a dyn Fn(&str, bool) -> El) -> Self {
         self.face = Some(f);
-        self
-    }
-
-    pub fn follow_tail(mut self, on: bool) -> Self {
-        self.follow_tail = on;
         self
     }
 
@@ -281,13 +274,9 @@ impl<'a> Drum<'a> {
             // the trailing `clip_fade_linear` mask, so an outgoing wider face wipes smoothly as
             // `slot` glides narrower instead of snapping to the new target width on frame 0.
             let fw = measure_words(words);
-            let anchor = if self.follow_tail {
-                row().pin(None, Some(face_y), Some(0.0), None)
-            } else {
-                row().absolute(self.lead, face_y)
-            };
-            let face_box = anchor
+            let face_box = row()
                 .key(face_key)
+                .absolute(self.lead, face_y)
                 .w(fw)
                 .h(line)
                 .center_y()
@@ -311,7 +300,7 @@ impl<'a> Drum<'a> {
             .motion(SLIDE)
             .width_leads()
             .animated_changes()
-            .clip_fade_linear(if self.follow_tail { self.lead } else { 0.0 }, pad_y, edge_x, pad_y)
+            .clip_fade_linear(0.0, pad_y, edge_x, pad_y)
             .child(strip);
 
         if self.shrink {

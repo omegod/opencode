@@ -39,20 +39,26 @@ if [ "${OPENCODE_FORK_BUILD_CLI:-1}" = 1 ]; then
   echo "==> building bundled opencode CLI $VERSION"
   (
     cd "$REPO/packages/cli"
-    OPENCODE_CHANNEL=latest OPENCODE_VERSION="$VERSION" bun run build --single
+    OPENCODE_CHANNEL=latest OPENCODE_VERSION="$VERSION" bun run build --single --skip-web-ui
   )
 fi
 CLI_SRC="${OPENCODE_FORK_CLI_DIST:-$REPO/packages/cli/dist}/cli-darwin-arm64/bin/opencode"
 [ -x "$CLI_SRC" ] || { echo "missing bundled CLI at $CLI_SRC (set OPENCODE_FORK_BUILD_CLI=0 and OPENCODE_FORK_CLI_DIST)" >&2; exit 1; }
 
 echo "==> building OpenCode.app $VERSION ($PROFILE)"
-"$ROOT/apps/desktop/scripts/build-app.sh" "$OUT"
+(
+  backup=$(mktemp -d)
+  cp "$ROOT/apps/desktop/Cargo.toml" "$ROOT/Cargo.lock" "$backup/"
+  trap 'cp "$backup/Cargo.toml" "$ROOT/apps/desktop/Cargo.toml"; cp "$backup/Cargo.lock" "$ROOT/Cargo.lock"; rm -rf "$backup"' EXIT
+  "$ROOT/apps/desktop/scripts/set-crate-version.sh" "$ROOT" "$VERSION"
+  export OPENCODE_RUNE_BUNDLE_CLI=1 OPENCODE_RUNE_CLI_BIN="$CLI_SRC"
+  "$ROOT/apps/desktop/scripts/build-app.sh" "$OUT"
+)
 APP="$OUT/OpenCode.app"
 [ -d "$APP" ] || { echo "build-app.sh produced no $APP" >&2; exit 1; }
 
-cp "$CLI_SRC" "$APP/Contents/Resources/opencode-cli"
-chmod 755 "$APP/Contents/Resources/opencode-cli"
-printf '%s\n' "$VERSION" > "$APP/Contents/Resources/opencode-cli.version"
+[[ "$("$APP/Contents/Resources/opencode-cli" --version)" == "$VERSION" ]]
+[[ "$("$APP/Contents/MacOS/OpenCode" --version)" == "opencode-rune $VERSION ($CHANNEL)" ]]
 
 SIGN="${FORK_MAC_SIGN_IDENTITY:-}"
 if [ -z "$SIGN" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"RedixDevCert"'; then

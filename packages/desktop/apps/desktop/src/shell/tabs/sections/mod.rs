@@ -27,12 +27,13 @@ pub use model::{Doc, Drop, Entry, Laid, Section};
 pub use ops::{
     clear_selection, close_tabs, closed_membership, delete, header_drag, header_press, hide,
     move_to, on_tab_closed, press, put_back, remove_section, reopen_tab_index,
-    reorder_section, restore_closed, run_undo, session_count, tab_drag, toggle, undo_at, ungroup,
+    restore_closed, run_undo, session_count, tab_drag, toggle, undo_at, ungroup,
 };
+#[cfg(feature = "stories")]
+pub use ops::reorder_section;
 pub(crate) use ops::{shown_items, viewport_bounds_from_items_y};
 
 use crate::App;
-use crate::projects::ProjectsHost;
 use crate::tabs::Tab;
 use crate::tabs::pins::{self, PinItem, PinsDoc};
 
@@ -355,22 +356,9 @@ pub(crate) fn grouping(s: &App) -> model::Grouping {
         return model::Grouping::default();
     }
     let mut g = model::Grouping { folded: state(s).folded.clone(), ..model::Grouping::default() };
-    // Fork: the grouped sidebar's saved project order seeds the groups until someone drags them.
-    let saved = s.project_state().order.to_vec();
-    let mut saved_rank: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for t in s.tabs.iter() {
         let (id, name) = match crate::view::tab_strip::face(s, t).project {
-            Some(pr) => {
-                let id = format!("{}{}\0{}", model::GROUP, t.server.as_str(), pr.id);
-                let rank = saved.iter().position(|w| {
-                    opencode_kit::path::same(w, &pr.directory)
-                        || opencode_servers::home::same_directory_key(w) == opencode_servers::home::same_directory_key(&pr.directory)
-                });
-                if let Some(rank) = rank {
-                    saved_rank.entry(id.clone()).or_insert(rank);
-                }
-                (id, pr.name.clone())
-            }
+            Some(pr) => (format!("{}{}\0{}", model::GROUP, t.server.as_str(), pr.id), pr.name.clone()),
             None => (model::GROUP.to_owned(), opencode_i18n::t!("navigation.section.noProject").to_owned()),
         };
         if !g.groups.iter().any(|(known, _)| *known == id) {
@@ -378,15 +366,12 @@ pub(crate) fn grouping(s: &App) -> model::Grouping {
         }
         g.of.insert(t.uid(), id);
     }
-    // Where they were dragged to, then the fork's project order, then by name; no project goes last.
+    // Where they were dragged to, then by name; no project goes last.
     let rank = |id: &str| state(s).group_order.iter().position(|o| o == id).unwrap_or(usize::MAX);
-    let dragged = !state(s).group_order.is_empty();
-    let saved_rank = |id: &str| if dragged { usize::MAX } else { saved_rank.get(id).copied().unwrap_or(usize::MAX) };
     g.groups.sort_by(|a, b| {
         rank(&a.0)
             .cmp(&rank(&b.0))
             .then_with(|| (a.0 == model::GROUP).cmp(&(b.0 == model::GROUP)))
-            .then_with(|| saved_rank(&a.0).cmp(&saved_rank(&b.0)))
             .then_with(|| rune::text::compare_names(&a.1, &b.1))
             .then_with(|| a.0.cmp(&b.0))
     });

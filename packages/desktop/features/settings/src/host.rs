@@ -118,6 +118,7 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     }
     /// Refreshes disk-backed custom themes (no-op on `wasm32` / hosts without local files).
     fn refresh_custom_themes(&mut self) {}
+    fn restore_theme_surface(&self) {}
     fn set_theme(&mut self, id: &str, tx: &mut Tx) {
         tx.instant();
         #[cfg(target_arch = "wasm32")]

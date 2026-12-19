@@ -100,7 +100,7 @@ impl App {
         if prev.theme != self.settings.theme {
             crate::themes::set_active(&self.settings.theme);
             #[cfg(target_os = "macos")]
-            tx.set_window_transparent(self.settings.theme == crate::themes::TRANSLUCENT);
+            tx.set_window_transparent(self.effective_theme_id() == crate::themes::TRANSLUCENT);
         }
         crate::appearance::fonts::ensure_for_settings(&self.settings, Some(tx));
         let next_fonts = crate::settings::families(&self.settings);

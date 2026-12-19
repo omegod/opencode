@@ -312,6 +312,11 @@ impl DerefMut for Checkout {
 }
 
 impl Checkout {
+    pub(crate) fn parked_project_order(&self, key: &ServerKey) -> &[String] {
+        let _ = &*self.state;
+        self.slot.parked.iter().find(|(k, ..)| k == key).map_or(&[], |(_, _, half)| half.order.as_slice())
+    }
+
     /// Underlying reactive cell for stamps keying on checkout `(id, version)`.
     #[inline]
     pub fn tracked(&self) -> &Tracked<CheckoutState> {
