@@ -7,7 +7,7 @@ use rune::AnimExt;
 fn title_hovered(s: &App, uid: &str) -> bool {
     let state = s.kernel.slots.get(&STATE);
     state.hovered.as_deref() == Some(uid)
-        && !matches!(state.drag, Gesture::Project(_) | Gesture::Session(..))
+        && !matches!(state.drag, Gesture::Sorting(..))
         && !*s.appearance_state.reduced_motion
 }
 
@@ -78,7 +78,7 @@ fn button(p: &Pal, key: &str, label: &'static str, glyph: &'static Icon) -> El {
         .child(icon(glyph, 15.0).color(p.icon_muted))
 }
 
-pub(super) fn project(s: &App, p: &Pal, g: &Group, open: bool) -> El {
+pub(super) fn project(p: &Pal, g: &Group, open: bool) -> El {
     let id = g.id.clone();
     let context = id.clone();
     let menu = id.clone();
@@ -125,7 +125,7 @@ pub(super) fn project(s: &App, p: &Pal, g: &Group, open: bool) -> El {
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
             menu::group_header(s, &context, press.into(), tx)
         });
-    draggable(s, id, node, drag::Kind::Project, toggle)
+    draggable(id, node, drag::Kind::Project, toggle)
 }
 
 pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El {
@@ -248,7 +248,7 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
     if let Some(r) = pin {
         return item.on_press(move |s: &mut App, tx: &mut Tx| pins::open_pin(s, &r, tx));
     }
-    draggable(s, uid, item, drag::Kind::Session, App::select_tab)
+    draggable(uid, item, drag::Kind::Session, App::select_tab)
 }
 
 fn session_facts(s: &App, t: &crate::tabs::Tab) -> (i64, bool) {
