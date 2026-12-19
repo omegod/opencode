@@ -15,7 +15,9 @@
 
 ## macOS 打包提速
 
-`fork.1` 和 `fork.2` 的构建日志中，Cargo 都只重编了 `opencode-desktop`，分别耗时 6 分钟和 9 分 03 秒。这两个数字仅包含 Rust 构建。优先比较优化配置，再决定是否改打包脚本。
+`fork.1` 和 `fork.2` 的构建日志中，Cargo 都只重编了 `opencode-desktop`，分别耗时 6 分钟和 9 分 03 秒。这两个数字仅包含 Rust 构建。
+
+`fork.3` 实测：`release-quick` 热缓存构建 Cargo 2 分 15 秒、整包 2 分 55 秒（冷构建 10 分 06 秒 / 10 分 48 秒）。产物与 `release-thin` 体积相同，已通过版本、签名和 DMG 校验。脚本默认仍是 `release-thin`（跨 crate Thin LTO，运行期略快）；日常发布按需单次指定 `release-quick`。
 
 在 `packages/desktop` 中可单次选择 `release-quick`。以下示例使用独立输出目录，版本号按本次发布替换：
 
