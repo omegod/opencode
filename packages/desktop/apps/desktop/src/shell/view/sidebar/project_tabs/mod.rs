@@ -228,7 +228,13 @@ pub(super) fn view(s: &App, p: &Pal, top: f32, peek: bool) -> El {
     }
     let scroll = session_view::scroller::scroller("fork-project-scroll").build::<App>(
         p,
-        col().w_full().grow(1.0).shrink().min_h(0.0),
+        col()
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .scroll_fade(rune::ScrollFade::feather(24.0).blur(2.0))
+            .scroll_margin(24.0),
         items,
     );
     col()
