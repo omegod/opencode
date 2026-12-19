@@ -9,7 +9,9 @@ use rune_update::config::{
     UpdaterConfig as RuneUpdaterConfig,
 };
 const DEFAULT_SERVICE_URL: &str = "https://github.com/omegod/opencode/releases/latest/download";
-use rune_update::feed::{AnomalyFeed, AnomalyProtocol, ElectronYamlFeed, Feed, VersionPolicy, allowed_update_url, is_loopback_http};
+use rune_update::feed::{AnomalyFeed, AnomalyProtocol, ElectronYamlFeed, Feed, VersionPolicy, allowed_update_url};
+#[cfg(windows)]
+use rune_update::feed::is_loopback_http;
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
 use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPublisherPolicy};
@@ -24,6 +26,7 @@ pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL"
     _ => "ai.opencode.desktop.dev",
 };
 
+#[cfg(not(target_os = "macos"))]
 const MAC_SIGNING_TEAM: &str = "5NZ4Q7NXJ4";
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
 const HELPER_PREFIX: &str = "opencode-update-helper-";
@@ -74,11 +77,6 @@ pub(crate) fn debug_feed() -> Option<String> {
     {
         env("OPENCODE_RUNE_UPDATE_FEED")
     }
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn debug_skip_gatekeeper() -> bool {
-    cfg!(debug_assertions) && env("OPENCODE_RUNE_SKIP_GATEKEEPER").as_deref() == Some("1")
 }
 
 pub(crate) fn harness_opt_in() -> bool {
@@ -263,6 +261,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         "opencode/{}/{version}/desktop",
         wire_channel_for(&service, &feed_ch)
     );
+    #[cfg(windows)]
     let loopback_debug = cfg!(debug_assertions) && is_loopback_http(&service);
 
     let mut cfg = RuneUpdaterConfig::new(crate::build_info().product_name, version)

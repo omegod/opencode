@@ -10,6 +10,7 @@ use rune_update::store::UpdateStore;
 use rune_update::transport::Transport;
 
 #[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 use rune_update::feed::is_loopback_http;
 
 #[cfg(target_os = "linux")]
@@ -21,7 +22,7 @@ use crate::config::PREWARM_DATA_FILES;
 use crate::config::debug_feed;
 #[cfg(target_os = "macos")]
 use crate::config::{
-    EXCLUDED_SIBLING_BINARIES, GUI_EXE_NAMES, LEGACY_ENV_PREFIX, debug_skip_gatekeeper,
+    EXCLUDED_SIBLING_BINARIES, GUI_EXE_NAMES, LEGACY_ENV_PREFIX,
 };
 use crate::config::{
     OpenCodeUpdateHooks, active_service_url, build_feed, build_updater_config,

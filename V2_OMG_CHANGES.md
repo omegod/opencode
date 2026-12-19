@@ -3,7 +3,7 @@
 分支：`v2-omg`（基于上游 `v2`）。本文件只做版本索引，具体改动记录在 [`specs/v2-omg/`](specs/v2-omg/)。
 
 - 最新发布：`v2.5.1-fork.2`（Electron 稳定线）；Rune 迁移在 `rune-migration` 工作树进行中
-- 仓库版本：跟随上游 `2.6.1`（Rune 工作树）
+- 仓库版本：跟随上游 `2.6.4`（Rune 工作树）
 - 维护约定：[conventions.md](specs/v2-omg/conventions.md)；构建与发版流程：[release-process.md](specs/v2-omg/release-process.md)
 
 ## 2.0.x
@@ -58,7 +58,7 @@
 | [v2.4.5-fork.1](specs/v2-omg/v2.4.5-fork.1.md) | `v2.4.5-fork.1` | 合并上游、发布                           |
 | [v2.5.1-fork.1](specs/v2-omg/v2.5.1-fork.1.md) | `v2.5.1-fork.1` | 合并上游、发布                           |
 | [v2.5.1-fork.2](specs/v2-omg/v2.5.1-fork.2.md) | `v2.5.1-fork.2` | 新会话大纲、发布                         |
-| [v2.6.1-rune-migration](specs/v2-omg/v2.6.1-rune-migration.md) | `v2.6.1` | Rune 迁移、fork 功能重做、构建与更新源 |
+| [v2.6.1-rune-migration](specs/v2-omg/v2.6.1-rune-migration.md) | `v2.6.4` | Rune 迁移、合并 v2.6.4、fork 功能重做、构建与更新源 |
 
 ## 维护约定
 

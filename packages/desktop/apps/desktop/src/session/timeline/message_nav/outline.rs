@@ -52,8 +52,9 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
             let Source::Live { server, .. } = &*s.source else { return true };
             let server = server.clone();
             let deliver = s.deliverer();
-            if rune::task::spawn("outline-index", move || {
-                let history = jump::read_prompts(&server, &sid, opencode_i18n::t!("common.attachment"), true);
+            let attachment = opencode_i18n::t!("common.attachment");
+            if opencode_kit::async_task::spawn_async("outline-index", async move {
+                let history = jump::read_prompts(&server, &sid, &attachment, true).await;
                 deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
                     if !matches!(&*s.source, Source::Live {server: active, ..} if active.base == server.base) { return; }
                     let data = s.kernel.slots.get_mut(&SLOT);
