@@ -433,6 +433,8 @@ impl App {
         tx.instant();
         let id = crate::themes::all()[crate::themes::index(id)].id.clone();
         crate::themes::set_active(&id);
+        #[cfg(target_os = "macos")]
+        tx.set_window_transparent(id == crate::themes::TRANSLUCENT);
         self.change_settings(|s| s.theme = id);
     }
 }

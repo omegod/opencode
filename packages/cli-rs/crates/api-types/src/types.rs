@@ -15163,6 +15163,7 @@ pub struct ExperimentalConfigUpdateInputExperimental {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalConfigUpdateInput {
     pub shell: Option<Option<String>>,
+    pub provider: Option<IndexMap<String, Option<serde_json::Value>>>,
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }

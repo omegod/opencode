@@ -22451,6 +22451,17 @@
               }
             ]
           },
+          "provider": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {},
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
           "agents": {
             "type": "object",
             "propertyNames": {

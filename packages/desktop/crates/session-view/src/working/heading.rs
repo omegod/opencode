@@ -29,6 +29,8 @@ pub fn heading_row_with<S: TimelineHost>(s: &S, p: &Pal, key: &str, heading: &st
 /// adjacent disclosure chevron (`ml(6.0)`) stays outside the ramp throughout open/close glides.
 pub fn heading_row_edge<S: TimelineHost>(s: &S, p: &Pal, key: &str, heading: &str, lead: f32, delay: f32, edge_x: f32) -> El {
     Drum::new(format!("heading/{key}"), heading, UI, p.muted)
+        .extend(true)
+        .follow_tail(heading.starts_with("· "))
         .lead(lead)
         .edge_x(edge_x)
         .delay(delay)
@@ -108,6 +110,14 @@ pub fn live_thoughts<'a>(messages: &'a [opencode_kit::model::Message], detail: &
             parts.push(crate::style::ThoughtPart { body, streaming });
         }
     }
-    let heading = parts.iter().rev().find_map(|p| p.body.heading().map(Cow::into_owned));
+    let heading = parts.last().filter(|p| p.streaming)
+        .and_then(|p| p.body.as_live_str())
+        .and_then(|body| body.trim_end().lines().next_back())
+        .map(|line| {
+            // Keep measurement bounded even for a single very long streaming paragraph.
+            let start = line.ceil_char_boundary(line.len().saturating_sub(2048));
+            format!("· {}", line[start..].trim_start())
+        })
+        .or_else(|| parts.iter().rev().find_map(|p| p.body.heading().map(Cow::into_owned)));
     Some(LiveThoughts { key: format!("r-{msg}-{idx}"), parts, heading, has_details })
 }

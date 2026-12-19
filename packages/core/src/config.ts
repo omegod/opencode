@@ -645,10 +645,17 @@ function applyPatch(text: string, patch: Patch) {
         withShell,
       )
     : withShell
+  // Edits are applied one at a time against the current text: jsonc-parser rejects
+  // simultaneously applied edits that touch the same object.
+  const withProviders = Object.entries(patch.provider ?? {}).reduce(
+    // jsonc-parser deletes the key when the value is undefined.
+    (current, [id, value]) => editConfigJson(current, ["provider", id], value ?? undefined),
+    withAgents,
+  )
   const withMcpApps =
     patch.experimental?.mcp_apps === undefined
-      ? withAgents
-      : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
+      ? withProviders
+      : editConfigJson(withProviders, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
   if (patch.experimental?.env_secrets === undefined) return withMcpApps
   return editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
 }

@@ -20,6 +20,7 @@ const THEMES: &str = include_str!("../../../apps/desktop/assets/themes.json");
 
 /// Desktop's id for its default theme.
 pub const DEFAULT: &str = "oc-2";
+pub const TRANSLUCENT: &str = "oc-2-translucent";
 
 pub struct Info {
     pub id: String,
@@ -189,6 +190,9 @@ fn desktop() -> &'static [Arc<Info>] {
         let asset = |json| Tokens::Asset { json, read: RwLock::new(None) };
         let default = list.iter().find(|(h, _)| h.id == DEFAULT).map_or_else(|| Tokens::Given(Default::default()), |(_, json)| asset(*json));
         std::iter::once(Arc::new(Info { id: DEFAULT.into(), name: "OpenCode".into(), plugin_owned: false, tokens: default }))
+            .chain(list.iter().find(|(h, _)| h.id == DEFAULT).map(|(_, json)| Arc::new(Info {
+                id: TRANSLUCENT.into(), name: "OpenCode2".into(), plugin_owned: false, tokens: asset(json),
+            })))
             .chain(list.into_iter().filter(|(h, _)| h.id != DEFAULT).map(|(h, json)| Arc::new(Info { id: h.id, name: h.name, plugin_owned: false, tokens: asset(json) })))
             .collect()
     })

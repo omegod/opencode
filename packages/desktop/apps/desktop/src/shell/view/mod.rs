@@ -252,6 +252,10 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
     let [top, right, bottom, left] = safe;
     let has_safe = top + right + bottom + left > 0.0;
     let root = el().key("zoom");
+    #[cfg(target_os = "macos")]
+    let root = if s.settings.theme == crate::themes::TRANSLUCENT && !p.forced {
+        root.system_material(rune::SystemMaterial::Sidebar)
+    } else { root };
     let root = if has_safe { root.pt(top).pr(right).pb(bottom).pl(left) } else { root };
     let root = if p.bg_deep.a >= 1.0 || has_safe { root.fill(p.bg_deep) } else { root };
     // Arabic, Hebrew, Persian, Urdu… mirror the whole window, as Desktop's `dir` on the

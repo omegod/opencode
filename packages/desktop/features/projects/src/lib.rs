@@ -96,6 +96,8 @@ pub struct ProjectsState {
     pub used: Tracked<Vec<String>>,
     /// Projects closed from this client until used again (`server.closedProjectIDs`, `opencode#69108`).
     pub closed: Tracked<Vec<String>>,
+    /// Worktrees in this client's display order (`server.projectOrder[scope]`, fork).
+    pub order: Tracked<Vec<String>>,
     state: Tracked<ProjectsInner>,
 }
 
@@ -178,6 +180,27 @@ pub fn load_closed_projects(host: &dyn ProjectsHost, server_base: &str) -> Vec<S
     list.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()
 }
 
+/// Reads saved project display order for `server_base` from `opencode.global.dat` (`server.projectOrder`).
+pub fn load_project_order(host: &dyn ProjectsHost, server_base: &str) -> Vec<String> {
+    let Some(v) = host.storage_read_json(home::GLOBAL, "server") else { return Vec::new() };
+    let Some(list) = v["projectOrder"].get(used_projects_scope(host, server_base)).and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    list.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()
+}
+
+/// Moves one worktree to `index` within the full project display list and persists it.
+pub fn move_project_order(host: &mut dyn ProjectsHost, worktree: &str, index: usize, full: &[String]) {
+    if !full.iter().any(|x| x == worktree) {
+        return;
+    }
+    let mut next: Vec<String> = full.iter().filter(|x| x.as_str() != worktree).cloned().collect();
+    let at = index.min(next.len());
+    next.insert(at, worktree.to_owned());
+    host.project_state_mut().order = Tracked::new(next);
+    save_used_projects(host);
+}
+
 /// Seeds `project_state.used` from saved state, or from open tabs and loaded sessions.
 pub fn init_used_projects(host: &mut dyn ProjectsHost, saved: Option<Vec<String>>) {
     let mut seen = HashSet::new();
@@ -206,9 +229,11 @@ pub fn init_used_projects(host: &mut dyn ProjectsHost, saved: Option<Vec<String>
         }
     }
     let closed = host.live_server().map(|s| load_closed_projects(host, &s.base)).unwrap_or_default();
+    let order = host.live_server().map(|s| load_project_order(host, &s.base)).unwrap_or_default();
     let st = host.project_state_mut();
     *st.used = used;
     *st.closed = closed;
+    st.order = Tracked::new(order);
 }
 
 /// Marks project `id` as used most recently by this client and saves the list in live mode.
@@ -260,6 +285,7 @@ pub fn save_used_projects(host: &mut dyn ProjectsHost) {
     let scope = used_projects_scope(host, &base);
     let ids = host.project_state().used.to_vec();
     let closed_ids = host.project_state().closed.to_vec();
+    let order = host.project_state().order.to_vec();
     storage_update_host(host, home::GLOBAL, "server", |m| {
         let used = m.entry("usedProjectIDs").or_insert_with(|| Value::Object(Map::new()));
         if let Some(used) = used.as_object_mut() {
@@ -267,7 +293,11 @@ pub fn save_used_projects(host: &mut dyn ProjectsHost) {
         }
         let closed = m.entry("closedProjectIDs").or_insert_with(|| Value::Object(Map::new()));
         if let Some(closed) = closed.as_object_mut() {
-            closed.insert(scope, json!(closed_ids));
+            closed.insert(scope.clone(), json!(closed_ids));
+        }
+        let order_map = m.entry("projectOrder").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(order_map) = order_map.as_object_mut() {
+            order_map.insert(scope, json!(order));
         }
     });
 }
@@ -301,10 +331,15 @@ pub fn used_projects(host: &dyn ProjectsHost) -> Vec<&Project> {
         .filter_map(|id| projects.iter().find(|p| &p.id == id))
         .map(|p| opencode_servers::home::same_directory_key(&p.directory))
         .collect();
-    unique_projects(host)
+    let order = host.project_state().order.to_vec();
+    let rank = |p: &Project| order.iter().position(|w| path::same(w, &p.directory)
+        || opencode_servers::home::same_directory_key(w) == opencode_servers::home::same_directory_key(&p.directory)).unwrap_or(usize::MAX);
+    let mut list: Vec<&Project> = unique_projects(host)
         .into_iter()
         .filter(|p| used_dirs.contains(&opencode_servers::home::same_directory_key(&p.directory)))
-        .collect()
+        .collect();
+    list.sort_by_key(|p| rank(p));
+    list
 }
 
 /// The project this client used last (`projects.last()`, the `lastProjectID` each touch sets),

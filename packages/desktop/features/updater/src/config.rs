@@ -8,8 +8,8 @@ use rune_update::config::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_INITIAL_DELAY, DEFAULT_MANIFEST_TIMEOUT,
     UpdaterConfig as RuneUpdaterConfig,
 };
-const DEFAULT_SERVICE_URL: &str = "https://opencode.ai/update";
-use rune_update::feed::{AnomalyFeed, AnomalyProtocol, Feed, allowed_update_url, is_loopback_http};
+const DEFAULT_SERVICE_URL: &str = "https://github.com/omegod/opencode/releases/latest/download";
+use rune_update::feed::{AnomalyFeed, AnomalyProtocol, ElectronYamlFeed, Feed, VersionPolicy, allowed_update_url, is_loopback_http};
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
 use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPublisherPolicy};
@@ -164,7 +164,7 @@ pub(crate) fn is_nix_install() -> bool {
 }
 
 pub(crate) fn active_service_url() -> String {
-    debug_feed().unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
+    debug_feed().or_else(|| env("OPENCODE_RUNE_UPDATE_FEED")).unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
 }
 
 fn is_unified_service(service_base: &str) -> bool {
@@ -299,21 +299,8 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         cfg.extra_warm_binaries = vec![format!("share/{}/opencode-cli", linux_package_name())];
     }
 
-    let mac_team = {
-        #[cfg(target_os = "macos")]
-        {
-            if loopback_debug && debug_skip_gatekeeper() {
-                MacTeamPolicy::Disabled
-            } else {
-                MacTeamPolicy::TeamId(MAC_SIGNING_TEAM.to_owned())
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = loopback_debug;
-            MacTeamPolicy::TeamId(MAC_SIGNING_TEAM.to_owned())
-        }
-    };
+    #[cfg(target_os = "macos")]
+    let mac_team = MacTeamPolicy::Disabled;
 
     let windows_publisher = {
         #[cfg(windows)]
@@ -337,6 +324,8 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
 
     // Keep Ed25519 verification disabled until Anomaly embeds a real verifying public key so
     // enabling manifest signing server-side never bricks installed clients.
+    #[cfg(not(target_os = "macos"))]
+    let mac_team = MacTeamPolicy::TeamId(MAC_SIGNING_TEAM.to_owned());
     cfg.trust = TrustPolicy {
         ed25519_public_keys: Vec::new(),
         signature_mode: SignatureMode::Disabled,
@@ -347,15 +336,18 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     cfg
 }
 
-pub(crate) fn build_feed(service: &str, feed_channel: &str) -> Arc<dyn Feed> {
+pub(crate) fn build_feed(service: &str, _feed_channel: &str) -> Arc<dyn Feed> {
     let unified = is_unified_service(service);
-    let artifact = if unified { "desktop" } else { "desktop-rune" };
-    let protocol = if unified {
-        AnomalyProtocol::UnifiedApi
-    } else {
-        AnomalyProtocol::Auto
-    };
-    Arc::new(AnomalyFeed::new(service, "opencode", artifact, feed_channel).with_protocol(protocol))
+    if !unified || service.starts_with("https://github.com") {
+        return Arc::new(
+            ElectronYamlFeed::new(service)
+                .with_channel_prefix("latest")
+                .with_version_policy(VersionPolicy::SemverNewer),
+        );
+    }
+    let artifact = "desktop";
+    let protocol = AnomalyProtocol::UnifiedApi;
+    Arc::new(AnomalyFeed::new(service, "opencode", artifact, _feed_channel).with_protocol(protocol))
 }
 
 /// Parses a raw `rune-update` apply-failure string (`"Could not install <ver>: <why>"` on

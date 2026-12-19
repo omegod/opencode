@@ -213,12 +213,16 @@ pub struct Store {
 }
 
 pub fn restore(s: &mut App) {
+    let saved = crate::storage::json(&opencode_storage::window_namespace(&s.window.id), "tabs.projectGroups");
     let doc = crate::storage::json(crate::restore::GLOBAL, KEY)
         .map(|v| GroupsDoc::from_json(&v))
         .unwrap_or_default();
     let nav = super::state_mut(s);
     nav.rename_arm_deadline.set(None);
     nav.groups.doc = doc;
+    if let Some(map) = saved.as_ref().and_then(|v| v["collapsed"].as_object()) {
+        nav.collapsed.extend(map.iter().filter(|(_, on)| on.as_bool() == Some(true)).map(|(key, _)| format!("tabgroup:project:{key}")));
+    }
     nav.groups.rename = Rename::Idle;
 }
 

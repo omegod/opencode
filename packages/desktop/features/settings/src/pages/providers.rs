@@ -282,7 +282,8 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         Some(cg) if cg.root_id == pi.id => console_row(s, p, pi, cg, integration(pi)),
         _ => connected_row(s, p, pi, integration(pi)),
     }).collect();
-    let popular_rows: Vec<El> = popular.iter().map(|(id, name)| popular_row::<H>(p, id, name)).collect();
+    let mut popular_rows = vec![popular_row::<H>(p, "fork:openai", t!("rune.provider.openai")), popular_row::<H>(p, "fork:anthropic", t!("rune.provider.anthropic"))];
+    popular_rows.extend(popular.iter().map(|(id, name)| popular_row::<H>(p, id, name)));
     let more = view_all_face(p).on_link(|s: &mut H, _: &str, tx: &mut Tx| open_connect_from_settings(s, None, tx));
     providers_page_frame(p, super::servers::switcher(s, p), rows, popular_rows, more)
 }
@@ -425,6 +426,13 @@ fn connected_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pi: &Pro
     } else {
         None
     };
+    let trailing = if integration.is_none_or(|i| i.connections.is_empty()) {
+        let edit = format!("fork:edit:{}", pi.id);
+        let remove = format!("fork:remove:{}", pi.id);
+        Some(row().center_y().children(trailing)
+            .child(button(t!("common.edit"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| s.open_connect(Some(&edit), true, tx)).build(&kit(p)))
+            .child(button(t!("common.delete"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| s.open_connect(Some(&remove), true, tx)).build(&kit(p))))
+    } else { trailing };
     let go_usage = (pi.id == "opencode-go").then(|| super::go_usage::trigger(s, p)).flatten();
     connected_row_frame(p, pi, integration, go_usage, trailing, env_connected)
 }

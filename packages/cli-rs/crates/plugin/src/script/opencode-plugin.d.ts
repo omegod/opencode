@@ -5125,6 +5125,7 @@ declare module "opencode:plugin" {
       config: {
         update: (input?: {
           shell?: string | null
+          provider?: Record<string, unknown>
           agents?: Record<string, {
             model?: ConfigModelShort | null
           }>

@@ -123,6 +123,7 @@ pub struct Half {
     pub(super) request_reads: Tracked<crate::session_status::RequestReads>,
     pub(super) used: Tracked<Vec<String>>,
     pub(super) closed: Tracked<Vec<String>>,
+    pub(super) order: Tracked<Vec<String>>,
     /// The server's models, providers and agents (the pickers' catalog).
     pub(super) pickers: Tracked<crate::pickers::PickerCatalog>,
     /// Its folders' git branches (the inbox's, the new-session page's).
@@ -151,6 +152,7 @@ impl Half {
         swap_tracked(&mut self.request_reads, &mut s.request_reads);
         swap_tracked(&mut self.used, &mut s.project_state.used);
         swap_tracked(&mut self.closed, &mut s.project_state.closed);
+        swap_tracked(&mut self.order, &mut s.project_state.order);
         swap_tracked(&mut self.branches, &mut s.sidebar_inbox.branches);
         swap_tracked(&mut self.pickers, &mut s.composer_ext.pickers.catalog);
         s.kernel.slots.swap_tracked(&crate::new_worktree::NEW_WORKTREE, &mut self.new_worktree);

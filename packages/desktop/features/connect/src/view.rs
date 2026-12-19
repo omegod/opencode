@@ -120,6 +120,11 @@ pub fn groups(host: &dyn ConnectHost) -> Vec<(&'static str, Vec<Row>)> {
     let (mut popular, mut services): (Vec<Row>, Vec<Row>) = rest.into_iter().partition(|r| POPULAR.contains(&r.id.as_str()));
     popular.sort_by_key(|r| POPULAR.iter().position(|p| *p == r.id));
     services.sort_by(|a, b| rune::text::compare_names(&a.name, &b.name));
+    for (id, name) in [("anthropic", opencode_i18n::t!("rune.provider.anthropic")), ("openai", opencode_i18n::t!("rune.provider.openai"))] {
+        if fold.contains(&format!("{id} {name}"), &query) {
+            services.insert(0, Row { id: format!("fork:{id}"), name: name.into(), account: None, needs_sign_in: false, disabled: false });
+        }
+    }
     [
         (opencode_i18n::t!("dialog.provider.connected"), connected_rows),
         (opencode_i18n::t!("dialog.provider.group.popular"), popular),
@@ -191,6 +196,11 @@ pub fn title(host: &dyn ConnectHost) -> String {
 
 fn pick(host: &mut dyn ConnectHost, id: &str, tx: &mut Tx) {
     tx.instant();
+    if let Some(protocol) = id.strip_prefix("fork:") {
+        crate::close(host, tx);
+        host.custom_provider(protocol, tx);
+        return;
+    }
     crate::select(host, id, tx);
 }
 

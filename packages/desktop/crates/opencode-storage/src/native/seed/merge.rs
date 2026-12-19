@@ -71,7 +71,7 @@ fn server(rune: &mut Value, mut desktop: Value) {
         let (list, _) = union_http(std::mem::take(to).into_iter().chain(std::mem::take(from)));
         *to = list;
     }
-    for field in ["usedProjectIDs", "closedProjectIDs"] {
+    for field in ["usedProjectIDs", "closedProjectIDs", "projectOrder"] {
         if let (Some(to), Some(from)) =
             (rune.get_mut(field).and_then(Value::as_object_mut), desktop.get_mut(field).and_then(Value::as_object_mut))
         {

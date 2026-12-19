@@ -156,7 +156,7 @@ pub(crate) fn sidebar(s: &App, p: &Pal) -> El {
         .key("sidebar-inner")
         .w(surface)
         .pin(start, Some(row_h), (!peek_shown).then_some(GAP_ROOM), Some(0.0))
-        .fill(p.bg_deep)
+        .fill(if !peek_shown && s.settings.theme == crate::themes::TRANSLUCENT { p.bg_deep.alpha(0.0) } else { p.bg_deep })
         .frame_motion(slide)
         .motion_snaps()
         .opacity(inner_opacity)

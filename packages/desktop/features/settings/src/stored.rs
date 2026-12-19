@@ -18,11 +18,13 @@ const RUNE: &str = "rune.settings";
 const LANGUAGE: &str = "language";
 
 /// The flat keys kept in `settings.v3`, and where: (flat key, v3 section, v3 key).
-const SHARED: [(&str, &str, &str); 26] = [
+const SHARED: [(&str, &str, &str); 28] = [
     ("showAgentPicker", "general", "showCustomAgents"),
     ("modelRoles", "general", "modelRoles"),
     ("foldUserMessages", "general", "foldUserMessages"),
     ("transcriptMedia", "general", "transcriptMedia"),
+    ("conversationOutline", "general", "conversationOutline"),
+    ("groupTabsByProject", "appearance", "groupTabsByProject"),
     ("modelPresets", "general", "modelPresets"),
     ("sharedSidePanel", "general", "sharedSidePanel"),
     ("mobileTitlebarPosition", "general", "mobileTitlebarPosition"),

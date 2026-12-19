@@ -131,6 +131,8 @@ const AgentPatch = Schema.Struct({
 
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
+  // Values use the on-disk provider entry shape; null removes the provider.
+  provider: Schema.Record(Schema.String, Schema.NullOr(Schema.Json)).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),

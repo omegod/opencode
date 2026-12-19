@@ -457,14 +457,15 @@ fn resolve_color(t: &Theme, fallback: &OnceCell<Option<Theme>>, dark: bool, name
 }
 
 fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool, active_sel: crate::field_selection::ActiveSelection) -> Pal {
-    let (t, fell_back) = load_theme(theme, dark).unwrap_or_else(|| (fallback_theme(dark), true));
+    let translucent = theme != 0 && crate::themes::all()[theme].id == crate::themes::TRANSLUCENT;
+    let (t, fell_back) = load_theme(if translucent { 0 } else { theme }, dark).unwrap_or_else(|| (fallback_theme(dark), true));
     let fallback = OnceCell::new();
     let c = |n: &str| resolve_color(&t, &fallback, dark, n);
     let avatar = |n: &str| (c(&format!("avatar-bg-{n}")), c(&format!("avatar-border-{n}")));
     let text = c("text-text-base");
     let layer2 = c("background-bg-layer-02");
     let bg_accent = c("background-bg-accent");
-    let themed = theme > 0 && !fell_back;
+    let themed = theme > 0 && !translucent && !fell_back;
     let success = c("state-fg-success");
     let danger = c("state-fg-danger");
     let diff_add = if themed { c("syntax-diff-add") } else { success };
@@ -526,7 +527,8 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         v1_icon_warning: oc2("state-fg-warning", "#c78b05", "#f9b13f"),
         v1_icon_strong: if themed { text } else { hex(if dark { "#ededed" } else { "#171717" }) },
         v1_icon_weak: oc2("icon-icon-faint", "#343434", "#dbdbdb"),
-        bg_base: c("background-bg-base"), bg_deep: c("background-bg-deep"),
+        bg_base: if translucent { hex(if dark { "#161616" } else { "#fafafa" }) } else { c("background-bg-base") },
+        bg_deep: if translucent && cfg!(target_os = "macos") { hex(if dark { "#2e2e2e" } else { "#fafafa" }).alpha(0.6) } else { c("background-bg-deep") },
         layer1: c("background-bg-layer-01"), layer2, layer3: c("background-bg-layer-03"),
         contrast: c("background-bg-contrast"), text, muted: c("text-text-muted"),
         faint: c("text-text-faint"), accent: c("text-text-accent"),

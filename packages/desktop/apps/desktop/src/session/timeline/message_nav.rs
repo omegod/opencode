@@ -2,6 +2,7 @@
 //! kernel feature registration for `HistoryFeature`.
 
 pub use opencode_feature_history::message_nav::*;
+pub(crate) mod outline;
 
 use std::rc::Rc;
 
@@ -252,6 +253,7 @@ impl Feature<App> for HistoryFeature {
             .when(|s| s.active_session_id().is_some()),
         );
         builder.register_slot(&MESSAGE_NAV);
+        builder.register_slot(&outline::SLOT);
         builder.register_slot(&JUMP);
         builder.register_slot(&crate::fork::FORK);
         builder.register_slot(&crate::rewind::REWIND);
@@ -310,7 +312,7 @@ impl Feature<App> for HistoryFeature {
         // `displayed_session_id` (which `history.fork` can update).
         builder
             .schedule(crate::tick::stage::INGEST_STREAM, "history.jump", |s, _, tx| {
-                jump::poll(s, tx)
+                outline::poll(s, tx) | jump::poll(s, tx)
             })
             .after("history.fork");
     }

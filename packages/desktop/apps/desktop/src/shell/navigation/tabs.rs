@@ -14,6 +14,8 @@ use crate::view::sidebar::pinned_area;
 use crate::view::tab_strip;
 use crate::App;
 
+mod projects;
+
 const GROUP_HEAD: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
 const STRIP_KEY: &str = "nav-tabs-list";
 const VERTICAL_GAP: f32 = 3.0;
@@ -36,7 +38,9 @@ struct StripLayout<'a> {
 /// through one reused `nav_key` buffer instead of one `String` per tab per group.
 fn member_gids<'t, 'd>(doc: &'d GroupsDoc, tabs: impl Iterator<Item = &'t Tab>) -> Vec<Option<&'d str>> {
     let mut key = String::new();
-    tabs.map(|t| if t.is_draft() { None } else { doc.membership.get(groups::nav_key_in(&mut key, &t.server, &t.id)).map(String::as_str) })
+    tabs.map(|t| doc.membership.get(t.uid_str()).or_else(|| {
+        if t.is_draft() { None } else { doc.membership.get(groups::nav_key_in(&mut key, &t.server, &t.id)) }
+    }).map(String::as_str))
         .collect()
 }
 
@@ -44,7 +48,8 @@ fn member_gids<'t, 'd>(doc: &'d GroupsDoc, tabs: impl Iterator<Item = &'t Tab>) 
 pub fn visible_uids(s: &App) -> Vec<String> {
     let mut out = pins::visible_uids(s);
     let nav = super::state(s);
-    let doc = &nav.groups.doc;
+    let auto = projects::groups(s);
+    let doc = auto.as_ref().unwrap_or(&nav.groups.doc);
     let unpinned: Vec<&Tab> = s
         .tabs
         .iter()
@@ -89,7 +94,8 @@ pub fn visible_uids(s: &App) -> Vec<String> {
 /// Side tabs with pinned area, manual groups, and ungrouped open tabs.
 pub fn vertical(s: &App, p: &Pal) -> El {
     let nav = super::state(s);
-    let doc = &nav.groups.doc;
+    let auto = projects::groups(s);
+    let doc = auto.as_ref().unwrap_or(&nav.groups.doc);
     let group_ids: FxHashSet<&str> = doc.groups.iter().map(|g| g.id.as_str()).collect();
     let unpinned: Vec<(usize, &Tab)> = s
         .tabs
@@ -127,7 +133,9 @@ pub fn vertical(s: &App, p: &Pal) -> El {
         let top_gap = if first { 0.0 } else { GROUP_GAP_TOP };
         let hdr_len = GROUP_HDR_H + top_gap;
         let hdr_row_key = ["nav-tabgrp-hdr-row-", g.id.as_str()].concat();
-        let hdr = if let Some(field) = groups::editing(s, &g.id) {
+        let hdr = if auto.is_some() {
+            projects::header(s, p, g, &indices, collapsed, top_gap)
+        } else if let Some(field) = groups::editing(s, &g.id) {
             let chevron = icon(&ic::CHEVRON_DOWN, 12.0)
                 .color(p.icon_muted)
                 .icon_rotation(if collapsed { -std::f32::consts::FRAC_PI_2 } else { 0.0 })

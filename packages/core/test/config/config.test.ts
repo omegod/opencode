@@ -1,5 +1,6 @@
 import path from "path"
 import fs from "fs/promises"
+import { parse } from "jsonc-parser"
 import { describe, expect, test } from "bun:test"
 import { Duration, Arbitrary, Clock, Context, Effect, Fiber, Layer, Logger, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
@@ -509,6 +510,35 @@ describe("Config", () => {
       }
     })
   })
+
+  it.live("patches provider entries without rewriting unrelated global config", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        const entry = { npm: "@ai-sdk/openai-compatible", name: "Custom", options: { baseURL: "https://example.com/v1" } }
+        return Effect.promise(async () => {
+          await fs.mkdir(global)
+          await fs.mkdir(project)
+          await fs.writeFile(file, `{\n  // keep\n  "shell": "/bin/zsh", "provider": { "old": { "name": "Old" } }\n}`)
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({ provider: { custom: entry, old: null } }).pipe(Effect.orDie)
+              const text = yield* Effect.promise(() => fs.readFile(file, "utf8"))
+              expect(text).toContain("// keep")
+              expect(parse(text)).toEqual({ shell: "/bin/zsh", provider: { custom: entry } })
+              const providers = Config.latest(yield* config.entries(), "providers")
+              expect(Object.keys(providers ?? {})).toEqual(["custom"])
+              expect(providers?.custom.name).toBe("Custom")
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
 
   it.live("loads explicit file and content overrides in priority order", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(

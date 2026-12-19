@@ -660,7 +660,7 @@ fn new_half(s: &mut App, key: &ServerKey, adopt: bool) -> (Meta, Half) {
         source: Tracked::new(Source::Live { server, requests: None, writes: None, allow_send }),
         store, media: Tracked::default(), inbox: Tracked::default(), pages: Tracked::default(),
         opening: Tracked::default(), jobs: Default::default(), request_reads: Tracked::default(),
-        used: Tracked::default(), closed: Tracked::default(), pickers: Tracked::default(), branches: Tracked::default(),
+        used: Tracked::default(), closed: Tracked::default(), order: Tracked::default(), pickers: Tracked::default(), branches: Tracked::default(),
         new_worktree: Tracked::default(),
     })
 }

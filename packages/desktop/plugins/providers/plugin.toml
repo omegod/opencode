@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "providers"
+name = "Custom providers"
+version = "1.0.0"
+contract = "1.5"
+entry = "init.js"
+capabilities = ["server-write"]

@@ -2667,6 +2667,11 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=61e2be012d9848d37f51b50d3eeb9d0fa9f784a8#61e2be012d9848d37f51b50d3eeb9d0fa9f784a8"
 
 [[package]]
+name = "rune-base64"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=61e2be012d9848d37f51b50d3eeb9d0fa9f784a8#61e2be012d9848d37f51b50d3eeb9d0fa9f784a8"
+
+[[package]]
 name = "rune-brotli"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=61e2be012d9848d37f51b50d3eeb9d0fa9f784a8#61e2be012d9848d37f51b50d3eeb9d0fa9f784a8"
@@ -3331,6 +3336,7 @@ version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=61e2be012d9848d37f51b50d3eeb9d0fa9f784a8#61e2be012d9848d37f51b50d3eeb9d0fa9f784a8"
 dependencies = [
  "libc",
+ "rune-base64",
  "rune-core",
  "rune-deflate",
  "rune-json",

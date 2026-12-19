@@ -110,6 +110,9 @@ fn open_connected_draft(s: &mut App, dir: Option<String>, key: &str, model: open
 }
 
 impl ConnectHost for App {
+    fn custom_provider(&mut self, protocol: &str, tx: &mut rune::Tx) {
+        crate::plugin_host::commands::run(self, "providers.configure", Some(protocol), tx);
+    }
     crate::kernel::impl_app_slot_methods! {
         CONNECT => get: connect, mut: connect_mut -> Connect;
         CATALOGS => get: catalogs, mut: catalogs_mut -> Catalogs;
@@ -346,6 +349,10 @@ impl App {
     /// Opens the dialog on its list, or on `provider`'s sign-in. From Settings it signs in at the
     /// server's default location; from the composer, in the composer's folder.
     pub fn open_connect(&mut self, provider: Option<&str>, from_settings: bool, tx: &mut Tx) {
+        if let Some(input) = provider.and_then(|id| id.strip_prefix("fork:")) {
+            self.custom_provider(input, tx);
+            return;
+        }
         split::open_connect(self, provider, from_settings, false, tx);
     }
     /// Opens `provider` at its accounts step when it has accounts (`DialogConnectProvider` `accounts: true`, `opencode#66848`).

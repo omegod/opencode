@@ -321,7 +321,7 @@ pub(super) fn scrub_server_json(raw: &str, cap: usize, notes: &mut Vec<String>) 
         (!entries.is_empty()).then_some(Value::Array(entries))
     });
 
-    for field in ["usedProjectIDs", "closedProjectIDs"] {
+    for field in ["usedProjectIDs", "closedProjectIDs", "projectOrder"] {
         if let Some(scopes) = obj.get(field).and_then(Value::as_object) {
             let mut merged = Map::new();
             let mut seen = HashMap::<String, HashSet<&str>>::new();

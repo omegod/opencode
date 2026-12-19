@@ -5946,6 +5946,7 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
+  readonly provider?: { readonly [x: string]: JsonValue | null } | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null } } | undefined
   readonly experimental?: { readonly mcp_apps?: boolean | null; readonly env_secrets?: boolean | null } | undefined
 }

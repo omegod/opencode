@@ -99,7 +99,8 @@ pub(super) fn extract_settings(
 
     // Extract `appearance.sidebarOpen` (`settings/model.tsx:179,671` defaults to `true`).
     let sidebar_open = v3_obj.as_ref().and_then(|m| m.get("appearance")?.as_object()?.get("sidebarOpen")?.as_bool());
-
+    let conversation_outline = v3_obj.as_ref().and_then(|m| m.get("general")?.as_object()?.get("conversationOutline")?.as_bool());
+    let group_tabs_by_project = v3_obj.as_ref().and_then(|m| m.get("appearance")?.as_object()?.get("groupTabsByProject")?.as_bool());
     // Electron gates `newCodeModeTimeline` behind `newTimeline` (`message-timeline.tsx:114`).
     // Migrate only the effective visible value to Rune's flat `rune.settings.newCodeModeTimeline`.
     let effective_code_mode_timeline = v3_obj.as_ref().and_then(|m| {
@@ -160,6 +161,12 @@ pub(super) fn extract_settings(
     }
     if let Some(on) = effective_code_mode_timeline {
         rune.insert("newCodeModeTimeline".into(), Value::Bool(on));
+    }
+    if let Some(on) = conversation_outline {
+        rune.insert("conversationOutline".into(), Value::Bool(on));
+    }
+    if let Some(on) = group_tabs_by_project {
+        rune.insert("groupTabsByProject".into(), Value::Bool(on));
     }
     if let Some(theme) = &renderer.theme_id {
         rune.insert("theme".into(), json!(theme));

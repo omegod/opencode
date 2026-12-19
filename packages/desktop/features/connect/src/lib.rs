@@ -291,6 +291,7 @@ impl Connect {
 /// Object-safe host boundary for the Connect provider dialog, ChatGPT plan welcome, integration
 /// catalogs, and server-wide picker catalog reads.
 pub trait ConnectHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + opencode_kernel::AppOverlays {
+    fn custom_provider(&mut self, protocol: &str, tx: &mut rune::Tx);
     fn connect(&self) -> &Connect;
     fn connect_mut(&mut self) -> &mut Connect;
     fn catalogs(&self) -> &Catalogs;

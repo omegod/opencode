@@ -412,6 +412,11 @@ fn created(id: &str) -> i64 {
 /// Every sent prompt of session `sid`, 200 a page (`loadHistory`): its words, then its files,
 /// agents and skills that aren't mentions in them.
 pub fn history(server: &Server, sid: &str, attachment: &str) -> Result<Vec<Prompt>, String> {
+    read_prompts(server, sid, attachment, false)
+}
+
+pub fn read_prompts(server: &Server, sid: &str, attachment: &str, recent: bool) -> Result<Vec<Prompt>, String> {
+    let query = if recent { "limit=20&order=desc" } else { "limit=200" };
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     let mut cursor_retried = false;
@@ -420,7 +425,7 @@ pub fn history(server: &Server, sid: &str, attachment: &str) -> Result<Vec<Promp
         // Matches `packages/app/src/session/dialog-jump-to-message.tsx:121` (30 s per page,
         // with `experimental-media-uri` so large attachments stay refs).
         let page = match server
-            .read_media_refs_within(&format!("/api/session/{sid}/message?type=user&limit=200{after}"), Duration::from_secs(30))
+            .read_media_refs_within(&format!("/api/session/{sid}/message?type=user&{query}{after}"), Duration::from_secs(30))
         {
             Ok(page) => page,
             Err(e) if cursor.is_some() && !cursor_retried && e.is_invalid_cursor_error() => {
@@ -441,7 +446,7 @@ pub fn history(server: &Server, sid: &str, attachment: &str) -> Result<Vec<Promp
             });
         }
         cursor = page["cursor"]["next"].as_str().map(str::to_owned);
-        if raw_len < 200 || cursor.is_none() {
+        if recent || raw_len < 200 || cursor.is_none() {
             return Ok(out);
         }
     }
