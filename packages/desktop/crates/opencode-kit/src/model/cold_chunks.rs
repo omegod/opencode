@@ -160,6 +160,8 @@ impl ColdChunk {
         while let Some(raw) = r.raw() { if let Ok(id) = std::str::from_utf8(raw) { f(id); } }
     }
 
+    /// Decode one detached chunk on a worker without expanding the live transcript.
+    pub fn read_messages(&self) -> Option<Vec<Message>> { self.decode_with(&mut ChunkDecompressor::default()) }
     fn decode_with(&self, decompressor: &mut ChunkDecompressor) -> Option<Vec<Message>> {
         match &self.0.payload {
             ChunkPayload::Raw(bytes) => decode_messages(bytes),
@@ -727,7 +729,7 @@ impl Transcript {
         let target = &chunks[from_idx..];
         let expected: usize = target.iter().map(ColdChunk::msg_count).sum();
         let mut restored = Vec::with_capacity(expected.saturating_add(self.messages.len()));
-        let mut decompressor = ChunkDecompressor { #[cfg(not(target_arch = "wasm32"))] inner: None };
+        let mut decompressor = ChunkDecompressor::default();
         for c in target {
             let Some(msgs) = c.decode_with(&mut decompressor) else { return 0; };
             restored.extend(msgs);
@@ -782,6 +784,7 @@ fn compress_or_raw(raw: Vec<u8>) -> ChunkPayload {
 }
 
 /// Reusable per-unpack decompressor state (lazily allocates one `ZSTD_DCtx` on native; empty on `wasm32`).
+#[derive(Default)]
 struct ChunkDecompressor { #[cfg(not(target_arch = "wasm32"))] inner: Option<zstd::bulk::Decompressor<'static>> }
 
 #[cfg(not(target_arch = "wasm32"))]

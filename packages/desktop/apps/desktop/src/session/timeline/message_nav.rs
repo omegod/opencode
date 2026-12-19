@@ -308,12 +308,12 @@ impl Feature<App> for HistoryFeature {
                 crate::fork::poll(s, tx)
             })
             .after("history.rewind");
-        // Known: reads `prompt_ids` (depends on `session.revert` from `history.rewind`) and
-        // `displayed_session_id` (which `history.fork` can update).
+        // Outline hover deadlines and page seeks still need ticks when the jump dialog is idle.
         builder
-            .schedule(crate::tick::stage::INGEST_STREAM, "history.jump", |s, _, tx| {
-                outline::poll(s, tx) | jump::poll(s, tx)
-            })
+            .schedule(crate::tick::stage::INGEST_STREAM, "history.outline", |s, _, tx| outline::poll(s, tx))
             .after("history.fork");
+        builder
+            .schedule(crate::tick::stage::INGEST_STREAM, "history.jump", |s, _, tx| jump::poll(s, tx))
+            .after("history.outline");
     }
 }
