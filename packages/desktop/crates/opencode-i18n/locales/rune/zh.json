@@ -1,6 +1,8 @@
 {
   "rune.provider.openai": "自定义 OpenAI 提供商",
   "rune.provider.anthropic": "自定义 Anthropic 提供商",
+  "rune.provider.remove": "移除",
+  "rune.provider.removeSource": "无法确认已移除。请检查哪些配置文件定义了此提供商。这里只能修改优先级最高的全局配置文件。",
   "rune.outline.failed": "无法加载这条提问",
   "rune.outline.running": "正在生成回答…",
   "rune.outline.empty": "暂无回答",

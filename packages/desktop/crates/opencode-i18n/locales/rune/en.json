@@ -1,6 +1,8 @@
 {
   "rune.provider.openai": "Custom OpenAI provider",
   "rune.provider.anthropic": "Custom Anthropic provider",
+  "rune.provider.remove": "Remove",
+  "rune.provider.removeSource": "Could not confirm removal. Check which configuration files define this provider. Only the highest-priority global file can be edited here.",
   "rune.outline.failed": "Could not load this prompt",
   "rune.outline.running": "Generating a reply…",
   "rune.outline.empty": "No reply yet",

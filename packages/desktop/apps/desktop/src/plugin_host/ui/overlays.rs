@@ -215,6 +215,10 @@ pub(in crate::plugin_host) fn popover_view_impl(app: &App, p: &Pal) -> Vec<El> {
     };
     let content = render(app, p, i, &["popover:", id.as_str()].concat(), &f, map([("data", data)]));
     let mut content = col().key(["plugin-popover-", key].concat()).on_press(|_: &mut App| {}).child(content);
+    // The protocol listbox fills this separate overlay, so size its parent from the field.
+    if key == "providers.protocol" && let Some(width) = rune::memo::layout_with(anchor, |rect| rect[2]) {
+        content = content.w(width);
+    }
     if key == "browser.site" {
         content = content.motion(rune::Spring::NONE).instant_changes();
     }

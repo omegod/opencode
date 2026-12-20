@@ -36,8 +36,14 @@ pub enum Accounts {
 
 #[derive(Clone, Debug)]
 pub enum Removal {
-    Provider { id: String, name: String, description: String },
+    Provider { id: String, name: String, description: String, target: ProviderTarget },
     Account { credential: String, provider: String, label: String, last: bool, identity: Option<String> },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ProviderTarget {
+    Credentials,
+    Configuration,
 }
 
 pub enum Event {
@@ -124,14 +130,14 @@ pub fn step_accounts(s: &mut dyn SettingsHost, event: Event, tx: &mut Tx) {
     }
     for effect in effects {
         match effect {
-            Effect::Remove(Removal::Provider { id, name, .. }) => disconnect_provider(s, &id, &name),
+            Effect::Remove(Removal::Provider { id, name, target, .. }) => disconnect_provider(s, id, name, target),
             Effect::Remove(Removal::Account { credential, provider, last, .. }) => remove_account(s, &credential, &provider, last, tx),
             Effect::Rename { credential, label } => rename_account(s, credential, label),
         }
     }
 }
 
-fn ask_disconnect_provider(s: &mut dyn SettingsHost, id: &str, name: &str, tx: &mut Tx) {
+fn ask_disconnect_provider(s: &mut dyn SettingsHost, id: &str, name: &str, target: ProviderTarget, tx: &mut Tx) {
     let providers = s.provider_rows(None);
     let count = providers.iter().filter(|pi| pi.integration.as_deref().unwrap_or(&pi.id) == id).count();
     let description = if id == "opencode" && count > 1 {
@@ -146,7 +152,7 @@ fn ask_disconnect_provider(s: &mut dyn SettingsHost, id: &str, name: &str, tx: &
     } else {
         t!("settings.providers.disconnect.description").to_owned()
     };
-    step_accounts(s, Event::Ask(Removal::Provider { id: id.to_owned(), name: name.to_owned(), description }), tx);
+    step_accounts(s, Event::Ask(Removal::Provider { id: id.to_owned(), name: name.to_owned(), description, target }), tx);
 }
 
 fn open_connect_from_settings(s: &mut dyn SettingsHost, provider: Option<&str>, tx: &mut Tx) {
@@ -350,7 +356,7 @@ fn console_row<H: SettingsHost + PopupHost + 'static>(
         account_trailing(s, p, &pi.id, &id, display, integration)
     } else {
         button(t!("common.disconnect"), ButtonVariant::GhostMuted)
-            .on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, display, tx))
+            .on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, display, ProviderTarget::Credentials, tx))
             .build(&kit(p))
     };
     let items = expanded.then(|| {
@@ -423,19 +429,37 @@ fn connected_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pi: &Pro
         Some(sign_in_button::<H>(p, &id, status))
     } else if can_disconnect {
         let name = pi.name.clone();
-        Some(button(t!("common.disconnect"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, &name, tx)).build(&kit(p)))
+        Some(button(t!("common.disconnect"), ButtonVariant::GhostMuted)
+            .on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, &name, ProviderTarget::Credentials, tx))
+            .build(&kit(p)))
     } else {
         None
     };
-    let trailing = if integration.is_none_or(|i| i.connections.is_empty()) {
-        let edit = format!("fork:edit:{}", pi.id);
-        let remove = format!("fork:remove:{}", pi.id);
-        Some(row().center_y().children(trailing)
-            .child(button(t!("common.edit"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| s.open_connect(Some(&edit), true, tx)).build(&kit(p)))
-            .child(button(t!("common.delete"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| s.open_connect(Some(&remove), true, tx)).build(&kit(p))))
+    let trailing = if pi.integration.is_none() {
+        Some(row().center_y().children(trailing).child(custom_provider_menu::<H>(s, p, pi)))
     } else { trailing };
     let go_usage = (pi.id == "opencode-go").then(|| super::go_usage::trigger(s, p)).flatten();
     connected_row_frame(p, pi, integration, go_usage, trailing, env_connected)
+}
+
+/// Edit and Remove for a provider defined only by configuration, in a `...` menu.
+#[inline(never)]
+fn custom_provider_menu<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pi: &ProviderRow) -> El {
+    let anchor = format!("settings-provider-custom-{}", pi.id);
+    let open = s.popup().open_at(&anchor);
+    let label = t!("common.moreOptions").to_owned();
+    let (id, name) = (pi.id.clone(), pi.name.clone());
+    options_dots_face(p, &anchor, label, open).menu_button(anchor.clone(), move |s: &mut H, tx: &mut Tx| {
+        let menu = PopupMenu::new(t!("common.moreOptions")).align(Align::End).gap(6.0)
+            .item(Item::new("edit", t!("common.edit")))
+            .item(Item::new("remove", t!("rune.provider.remove")));
+        let (id, name) = (id.clone(), name.clone());
+        popup::open(s, menu, anchor.clone(), tx, move |s: &mut H, picked, tx| match picked {
+            Some("edit") => s.open_connect(Some(&format!("fork:edit:{id}")), true, tx),
+            Some("remove") => ask_disconnect_provider(s, &id, &name, ProviderTarget::Configuration, tx),
+            _ => {}
+        });
+    })
 }
 
 #[inline(never)]
@@ -609,18 +633,14 @@ fn require_writable(s: &mut dyn SettingsHost) -> bool {
     true
 }
 
-fn disconnect_provider(s: &mut dyn SettingsHost, id: &str, name: &str) {
+fn disconnect_provider(s: &mut dyn SettingsHost, id: String, name: String, target: ProviderTarget) {
     if !require_writable(s) {
         return;
     }
     let server = s.settings_pages().server.key.clone();
     s.spawn_job(SettingsJob::ForServer {
         server: server.clone(),
-        request: SettingsRequest::DisconnectProvider {
-            server,
-            id: id.to_owned(),
-            name: name.to_owned(),
-        },
+        request: SettingsRequest::DisconnectProvider { server, id, name, target },
     });
 }
 

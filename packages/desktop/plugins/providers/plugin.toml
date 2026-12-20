@@ -2,6 +2,6 @@
 id = "providers"
 name = "Custom providers"
 version = "1.0.0"
-contract = "1.5"
+contract = "1.22"
 entry = "init.js"
 capabilities = ["server-write"]

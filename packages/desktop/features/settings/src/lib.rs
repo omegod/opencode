@@ -13,6 +13,7 @@
 pub mod host;
 mod mode_card;
 pub mod new_navigation;
+mod provider_removal;
 pub mod row_layout;
 pub mod jobs;
 pub mod pages;

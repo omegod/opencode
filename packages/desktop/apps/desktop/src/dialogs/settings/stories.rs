@@ -179,6 +179,7 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
                 id: "anthropic".into(),
                 name: "Anthropic".into(),
                 description: opencode_i18n::t!("settings.providers.disconnect.description").into(),
+                target: super::pages::providers::ProviderTarget::Credentials,
             }),
             &mut rune::Tx::default(),
         );

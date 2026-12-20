@@ -4,6 +4,8 @@ const ui = require("@opencode/ui");
 module.exports = plugin.defineWindow((ctx) => {
     const server = ctx.GetService("Server");
     const dialog = ctx.GetService("Dialog");
+    const popover = ctx.GetService("Popover");
+    const layout = ctx.GetService("Layout");
     const toast = ctx.GetService("Toast");
     const i18n = ctx.GetService("I18n");
     const signal = ctx.CreateSignal();
@@ -17,6 +19,12 @@ module.exports = plugin.defineWindow((ctx) => {
     };
     const ID = /^[a-z0-9][a-z0-9-_]*$/;
     const TOKENS = /^\d+$/;
+    const PROTOCOLS = [
+        { value: "compatible", label: "Compatible" },
+        { value: "response", label: "Response" },
+    ];
+    const PROTOCOL_POPOVER = "protocol";
+    const PROTOCOL_TRIGGER = "providers-protocol-trigger";
     let state = null;
     let sequence = 0;
 
@@ -71,6 +79,121 @@ module.exports = plugin.defineWindow((ctx) => {
         };
     }
 
+    function protocolTrigger(f, disabled) {
+        const open = popover.IsOpen(PROTOCOL_POPOVER);
+        const current = PROTOCOLS.find((option) => option.value === f.protocol);
+        const toggle = () => {
+            if (state !== f || disabled) return;
+            if (open) return popover.Close();
+            popover.Open({ id: PROTOCOL_POPOVER, anchorKey: PROTOCOL_TRIGGER, triggerKey: PROTOCOL_TRIGGER });
+            layout.Focus(`protocol-option-${f.protocol}`);
+        };
+        return ui.frame({
+            key: PROTOCOL_TRIGGER,
+            role: "button",
+            label: `${tr("Protocol", "协议格式")}: ${current.label}`,
+            direction: "row",
+            w: "full",
+            h: 32,
+            pl: 12,
+            pr: 8,
+            gap: 8,
+            align: "center",
+            radius: 6,
+            fill: open ? "surface-hover" : "bg-base",
+            border: "border-base",
+            borderWidth: 1,
+            hover: "surface-hover",
+            press: "surface-press",
+            disabled,
+            focusable: !disabled,
+            keys: ["Enter", "ArrowDown", "ArrowUp"],
+            onKey: toggle,
+            onPress: toggle,
+        }, [
+            ui.text(current.label, {
+                size: 13,
+                weight: "regular",
+                lineHeight: 16,
+                tracking: -0.04,
+                color: "text-base",
+                grow: 1,
+                shrink: true,
+                minW: 0,
+                truncate: true,
+            }),
+            ui.box({ w: 16, h: 16, shrink: false, rotate: open ? 180 : 0 }, [
+                ui.icon("select-chevron", { size: 16, color: "icon-weak" }),
+            ]),
+        ]);
+    }
+
+    function protocolMenu() {
+        const f = state;
+        if (f?.phase !== "form" || f.submit.phase === "saving") return null;
+        return ui.listbox({
+            key: "protocol-options",
+            label: tr("Protocol", "协议格式"),
+            focusGroup: true,
+            w: "full",
+            minW: 160,
+            pad: 4,
+            gap: 2,
+            fill: "surface-1",
+            radius: 6,
+            shadow: "floating",
+        }, PROTOCOLS.map((option) => {
+            const selected = f.protocol === option.value;
+            const choose = () => {
+                if (state !== f || f.submit.phase === "saving") return;
+                f.protocol = option.value;
+                popover.Close();
+                signal.Fire();
+            };
+            return ui.option({
+                key: `protocol-option-${option.value}`,
+                label: option.label,
+                selected,
+                focusable: true,
+                direction: "row",
+                w: "full",
+                h: 28,
+                pl: 12,
+                pr: 6,
+                gap: 8,
+                align: "center",
+                radius: 4,
+                hover: "surface-hover",
+                hoverTransition: "instant",
+                keys: ["Enter"],
+                onKey: choose,
+                onPress: choose,
+            }, [
+                ui.text(option.label, {
+                    size: 13,
+                    weight: "regular",
+                    lineHeight: 16,
+                    color: "text-base",
+                    grow: 1,
+                    minW: 0,
+                    shrink: true,
+                    truncate: true,
+                }),
+                ...(selected ? [ui.icon("check", { size: 14, color: "icon-base" })] : []),
+            ]);
+        }));
+    }
+
+    function reset() {
+        if (popover.IsOpen(PROTOCOL_POPOVER)) popover.Close();
+        state = null;
+    }
+
+    function dismiss() {
+        reset();
+        dialog.Close();
+    }
+
     function providers(value) {
         const result = {};
         for (const doc of value?.data ?? value ?? []) {
@@ -96,7 +219,7 @@ module.exports = plugin.defineWindow((ctx) => {
             if (catalog.ok) for (const item of catalog.json?.data ?? catalog.json ?? []) {
                 if (item?.id) available[item.id] = item;
             }
-            const id = command.includes(":") ? command.slice(command.indexOf(":") + 1) : "";
+            const id = command.startsWith("edit:") ? command.slice(5) : "";
             const entry = configured[id];
             if (id && !entry) throw Error(tr("Provider is not configured", "该提供商未在配置文件中定义"));
             const pkg = entry?.package || "";
@@ -108,7 +231,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const headers = Object.entries(entry?.headers || {}).map(([key, item]) => pair(key, String(item)));
             const models = Object.entries(entry?.models || {}).map(([key, item]) => model(protocol, key, item));
             state = {
-                phase: command.startsWith("remove:") ? "remove" : "form",
+                phase: "form",
                 command,
                 protocol,
                 editing: !!id,
@@ -119,9 +242,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 key: editor(entry?.env?.length ? `{env:${entry.env[0]}}` : entry?.settings?.apiKey ?? ""),
                 headers: headers.length ? headers : [pair()],
                 models: models.length ? models : [model(protocol)],
-                attempted: false,
-                saving: false,
-                error: "",
+                submit: { phase: "idle" },
             };
         } catch (e) {
             if (state !== request) return;
@@ -264,7 +385,7 @@ module.exports = plugin.defineWindow((ctx) => {
     // Write the dialog back as the legacy `provider.<id>` entry that v2.6.4 migrates on load:
     // `npm`, `options` (baseURL/apiKey/headers), model `options`/`modalities`, and variants as an
     // object. Never write normalized `settings` or an array of variants here.
-    function config(f, id) {
+    function config(f) {
         const apiKey = text(f.key);
         const env = environment(apiKey);
         const options = { baseURL: text(f.url) };
@@ -304,26 +425,16 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     async function save(f) {
-        if (f.saving) return;
-        f.attempted = true;
-        f.error = "";
-        if (!validate(f).ok) {
-            signal.Fire();
-            return;
-        }
-        const id = text(f.id);
-        f.saving = true;
+        if (state !== f || f.submit.phase === "saving") return;
+        f.submit = { phase: validate(f).ok ? "saving" : "invalid" };
         signal.Fire();
+        if (f.submit.phase === "invalid") return;
+        const id = text(f.id);
         try {
-            const entry = f.phase === "remove" ? null : config(f, id);
+            const entry = config(f);
             const res = await server.RequestAsync("PATCH", "/api/experimental/config", { provider: { [id]: entry } });
             if (state !== f) return;
             if (!res.ok) throw Error(res.error || String(res.status));
-            if (f.phase === "remove") {
-                dialog.Close();
-                toast.Success(tr("Provider removed", "提供商已移除"), id);
-                return;
-            }
             const check = await server.RequestAsync("GET", "/api/config");
             if (state !== f) return;
             if (!check.ok) throw Error(check.error || String(check.status));
@@ -331,19 +442,16 @@ module.exports = plugin.defineWindow((ctx) => {
             if (!present) {
                 throw Error(tr("The config was written, but the server rejected this provider. Check the fields.", "配置已写入，但服务端拒绝了该提供商，请检查填写内容。"));
             }
-            dialog.Close();
+            dismiss();
             toast.Success(tr("Provider saved", "提供商已保存"), text(f.name));
         } catch (e) {
             if (state !== f) return;
-            f.saving = false;
-            f.error = String(e);
+            f.submit = { phase: "failed", error: String(e) };
             signal.Fire();
         }
     }
 
     function render(f) {
-        const checked = f.attempted && !f.saving ? validate(f) : null;
-        const disabled = f.saving;
         const label = (content, key) => ui.text(content, { key, size: 13, weight: "medium", color: "text-weak" });
         const note = (content, key) => ui.text(content, { key, size: 12, weight: "regular", lineHeight: 16, color: "text-faint", wrap: true });
         const error = (content, key) => ui.text(content, { key, size: 12, weight: "regular", lineHeight: 16, color: "status-danger", wrap: true });
@@ -360,6 +468,40 @@ module.exports = plugin.defineWindow((ctx) => {
                 signal.Fire();
             },
         });
+        const api = f.protocol === "anthropic" || f.command === "anthropic" ? "Anthropic" : "OpenAI";
+        const title = f.phase === "form" || !f.command.startsWith("edit:")
+            ? tr(`Custom ${api} provider`, `自定义 ${api} 提供商`)
+            : tr("Custom provider", "自定义提供商");
+        const header = ui.row({ key: "header", w: "full", h: 46, px: 14, align: "center", gap: 8 }, [
+            icon("back", "arrow-left", tr("Back", "返回"), dismiss),
+            ui.icon("providers", { size: 16, color: "icon-weak" }),
+            ui.text(title, { key: "title", grow: 1, size: 13, weight: "semibold", color: "text-strong" }),
+            icon("close", "close", tr("Close", "关闭"), dismiss),
+        ]);
+        if (f.phase === "loading") {
+            return ui.col({ w: "full", h: "full" }, [
+                header,
+                ui.col({ key: "loading", w: "full", grow: 1, align: "center", justify: "center", gap: 12 }, [
+                    ui.loader({ size: 18 }),
+                    label(tr("Loading...", "加载中…"), "loading-label"),
+                ]),
+            ]);
+        }
+        if (f.phase === "failed") {
+            return ui.col({ w: "full", h: "full" }, [
+                header,
+                ui.col({ key: "failed", w: "full", px: 28, py: 24, gap: 12 }, [
+                    error(f.error, "failed-error"),
+                    ui.row({ w: "full", justify: "end", gap: 8 }, [
+                        ui.button({ key: "retry", text: tr("Retry", "重试"), variant: "neutral", onPress: () => open(f.command) }),
+                        ui.button({ key: "cancel", text: tr("Cancel", "取消"), variant: "ghost", onPress: dismiss }),
+                    ]),
+                ]),
+            ]);
+        }
+
+        const disabled = f.submit.phase === "saving";
+        const checked = f.submit.phase === "invalid" || f.submit.phase === "failed" ? validate(f) : null;
         const action = (button) => ui.row({ w: "full", justify: "start" }, [button]);
 
         const field = (key, edit, name, placeholder, options = {}) => {
@@ -409,7 +551,7 @@ module.exports = plugin.defineWindow((ctx) => {
             ]);
         });
 
-        const models = f.phase === "form" ? f.models.map((row, index) => {
+        const models = f.models.map((row, index) => {
             const issue = checked?.models[index];
             const details = row.expanded
                 ? [ui.col({ key: `details-${row.uid}`, w: "full", gap: 12, pad: 12, border: "border-base", borderWidth: 1, radius: 6 }, [
@@ -422,7 +564,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     ...pairs(row.fields, issue?.fields, true, {
                         label: tr("Delete property", "删除属性"),
                         run: (index) => row.fields.splice(index, 1),
-                        disabled: false,
+                        disabled,
                     }),
                     action(ui.button({
                         key: `add-property-${row.uid}`,
@@ -440,7 +582,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.row({ key: `model-${row.uid}`, w: "full", align: "start", gap: 8 }, [
                 icon(`expand-${row.uid}`, row.expanded ? "chevron-down" : "chevron-right", tr("Model options", "模型选项"), () => {
                     row.expanded = !row.expanded;
-                }, { mt: 4 }),
+                }, { disabled, mt: 4 }),
                 ui.col({ grow: 1, shrink: true, minW: 0, gap: 8 }, [
                     ui.row({ w: "full", align: "start", gap: 8 }, [
                         inline(`id${row.uid}`, row.id, "model-id", issue?.id || "", 1),
@@ -452,7 +594,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     f.models.splice(index, 1);
                 }, { disabled: f.models.length === 1 || disabled, mt: 4 }),
             ]);
-        }) : [];
+        });
 
         const addModel = ui.button({
             key: "add-model",
@@ -478,126 +620,71 @@ module.exports = plugin.defineWindow((ctx) => {
             },
         });
 
-        const body = [];
-        if (f.phase === "form") {
-            body.push(
-                field("provider-id", f.id, tr("Provider ID", "提供商 ID"), "myprovider", {
-                    disabled: f.editing,
-                    note: tr("Lowercase letters, digits, - and _.", "小写字母、数字、- 和 _。"),
-                }),
-                field("name", f.name, tr("Display name", "显示名称"), tr("My AI Provider", "我的 AI 提供商"), { dir: "auto" }),
-                field("url", f.url, tr("Base URL", "基础 URL"), "https://api.myprovider.com/v1"),
-                field("key", f.key, tr("API key", "API 密钥"), "API Key / {env:NAME}", {
-                    secure: true,
-                    note: tr("Optional when using headers for authentication.", "可选。如果你通过请求头管理认证，可留空。"),
-                }),
-            );
-            if (f.protocol !== "anthropic") {
-                body.push(ui.col({ key: "protocol-field", w: "full", gap: 6 }, [
-                    label(tr("Protocol", "协议格式"), "protocol-label"),
-                    ui.row({
-                        w: "full", h: 34, px: 10, align: "center",
-                        border: "border-base", borderWidth: 1, radius: 6, fill: "surface-1",
-                    }, [
-                        ui.select({
-                            key: "protocol",
-                            label: tr("Protocol", "协议格式"),
-                            value: f.protocol,
-                            grow: 1,
-                            minW: 0,
-                            options: [
-                                { value: "compatible", label: "Compatible" },
-                                { value: "response", label: "Response" },
-                            ],
-                            onChange: (ev) => {
-                                f.protocol = ev.value;
-                                signal.Fire();
-                            },
-                        }),
-                    ]),
-                ]));
-            }
-            body.push(
-                label(tr("Models", "模型"), "models-label"),
-                ...models,
-                action(addModel),
-                label(tr("Headers (optional)", "请求头（可选）"), "headers-label"),
-                ...pairs(f.headers, checked?.headers, false, {
-                    label: tr("Delete header", "删除请求头"),
-                    run: (index) => f.headers.splice(index, 1),
-                    disabled: f.headers.length === 1,
-                }),
-                action(addHeader),
-            );
-        } else if (f.phase === "remove") {
-            body.push(label(tr("Remove provider ", "确认移除提供商 ") + text(f.id) + "?", "remove-confirm"));
+        const body = [
+            field("provider-id", f.id, tr("Provider ID", "提供商 ID"), "myprovider", {
+                disabled: f.editing,
+                note: tr("Lowercase letters, digits, - and _.", "小写字母、数字、- 和 _。"),
+            }),
+            field("name", f.name, tr("Display name", "显示名称"), tr("My AI Provider", "我的 AI 提供商"), { dir: "auto" }),
+            field("url", f.url, tr("Base URL", "基础 URL"), "https://api.myprovider.com/v1"),
+            field("key", f.key, tr("API key", "API 密钥"), "API Key / {env:NAME}", {
+                secure: true,
+                note: tr("Optional when using headers for authentication.", "可选。如果你通过请求头管理认证，可留空。"),
+            }),
+        ];
+        if (f.protocol !== "anthropic") {
+            body.push(ui.col({ key: "protocol-field", w: "full", gap: 6 }, [
+                label(tr("Protocol", "协议格式"), "protocol-label"),
+                protocolTrigger(f, disabled),
+            ]));
         }
-
-        const api = f.protocol === "anthropic" ? "Anthropic" : "OpenAI";
-        const title = f.phase === "form" ? tr(`Custom ${api} provider`, `自定义 ${api} 提供商`) : tr("Custom provider", "自定义提供商");
-        const header = ui.row({ key: "header", w: "full", h: 46, px: 14, align: "center", gap: 8 }, [
-            icon("back", "arrow-left", tr("Back", "返回"), () => dialog.Close()),
-            ui.icon("providers", { size: 16, color: "icon-weak" }),
-            ui.text(title, { key: "title", grow: 1, size: 13, weight: "semibold", color: "text-strong" }),
-            icon("close", "close", tr("Close", "关闭"), () => dialog.Close()),
-        ]);
-
-        if (f.phase === "loading") {
-            return ui.col({ w: "full", h: "full" }, [
-                header,
-                ui.col({ key: "loading", w: "full", grow: 1, align: "center", justify: "center", gap: 12 }, [
-                    ui.loader({ size: 18 }),
-                    label(tr("Loading...", "加载中…"), "loading-label"),
-                ]),
-            ]);
-        }
-        if (f.phase === "failed") {
-            return ui.col({ w: "full", h: "full" }, [
-                header,
-                ui.col({ key: "failed", w: "full", px: 28, py: 24, gap: 12 }, [
-                    error(f.error, "failed-error"),
-                    ui.row({ w: "full", justify: "end", gap: 8 }, [
-                        ui.button({ key: "retry", text: tr("Retry", "重试"), variant: "neutral", onPress: () => open(f.command) }),
-                        ui.button({ key: "cancel", text: tr("Cancel", "取消"), variant: "ghost", onPress: () => dialog.Close() }),
-                    ]),
-                ]),
-            ]);
-        }
-
-        const footer = [];
-        if (f.error) footer.push(error(f.error, "server-error"));
-        footer.push(ui.row({ key: "actions", w: "full", justify: "end", gap: 8, pt: 4 }, [
-            ui.button({ key: "cancel", text: tr("Cancel", "取消"), variant: "neutral", disabled: f.saving, onPress: () => dialog.Close() }),
-            ...(f.phase === "form" || f.phase === "remove"
-                ? [ui.button({
-                    key: "submit",
-                    text: f.saving
-                        ? tr("Saving...", "保存中…")
-                        : f.phase === "remove" ? tr("Remove", "移除") : tr("Submit", "提交"),
-                    variant: "contrast",
-                    loading: f.saving,
-                    disabled: f.saving,
-                    onPress: () => save(f),
-                })]
-                : []),
+        body.push(
+            label(tr("Models", "模型"), "models-label"),
+            ...models,
+            action(addModel),
+            label(tr("Headers (optional)", "请求头（可选）"), "headers-label"),
+            ...pairs(f.headers, checked?.headers, false, {
+                label: tr("Delete header", "删除请求头"),
+                run: (index) => f.headers.splice(index, 1),
+                disabled: disabled || f.headers.length === 1,
+            }),
+            action(addHeader),
+        );
+        if (f.submit.phase === "failed") body.push(error(f.submit.error, "server-error"));
+        body.push(ui.row({ key: "actions", w: "full", justify: "end", gap: 8, pt: 4 }, [
+            ui.button({ key: "cancel", text: tr("Cancel", "取消"), variant: "neutral", disabled, onPress: dismiss }),
+            ui.button({
+                key: "submit",
+                text: disabled ? tr("Saving...", "保存中…") : tr("Submit", "提交"),
+                variant: "contrast",
+                loading: disabled,
+                disabled,
+                onPress: () => save(f),
+            }),
         ]));
 
         return ui.col({ w: "full", h: "full" }, [
             header,
             ui.col({ key: "form", w: "full", grow: 1, shrink: true, minH: 0, scrollY: true }, [
-                ui.col({ w: "full", px: 28, pt: 8, pb: 24, gap: 18 }, [...body, ...footer]),
+                ui.col({ w: "full", px: 28, pt: 8, pb: 24, gap: 18 }, body),
             ]),
         ]);
     }
 
     ctx.AddCommand({ id: "configure", title: tr("Custom provider", "自定义提供商"), run: input => open(input || "openai") });
+    ctx.AddPopover({
+        id: PROTOCOL_POPOVER,
+        title: tr("Protocol", "协议格式"),
+        render: protocolMenu,
+    });
     ctx.AddDialog({
         id: "main",
         title: tr("Custom provider", "自定义提供商"),
         size: "large",
-        render: () => state ? render(state) : null,
-        onDismiss: () => {
-            state = null;
+        render: () => {
+            signal.Version();
+            return state ? render(state) : null;
         },
+        onDismiss: reset,
     });
 });

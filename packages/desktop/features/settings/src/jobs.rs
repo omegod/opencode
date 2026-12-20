@@ -17,6 +17,7 @@ use crate::pages::extensions;
 use crate::pages::plugin_update;
 use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
+use crate::pages::providers::ProviderTarget;
 use crate::pages::roles::{Snapshot as AgentModelsSnapshot, parse_global_agent_models_bytes};
 use crate::pages::secrets;
 use crate::pages::servers::{parse_global_shell_bytes, parse_shells_bytes};
@@ -83,6 +84,7 @@ pub enum SettingsRequest {
         server: ServerKey,
         id: String,
         name: String,
+        target: ProviderTarget,
     },
     ActivateAccount {
         server: ServerKey,
@@ -307,7 +309,7 @@ pub enum SettingsReply {
     },
 }
 
-fn format_wire_error(err: &WireError) -> String {
+pub(crate) fn format_wire_error(err: &WireError) -> String {
     match &err.kind {
         WireKind::Status { message: Some(m), .. } if !m.is_empty() => m.clone(),
         _ => err.to_string(),
@@ -426,25 +428,8 @@ pub async fn execute_request(srv: &Server, request: SettingsRequest) -> Settings
         SettingsRequest::RenameProject { server: _, id, name } => {
             SettingsReply::ProjectRenamed { result: patch_project(srv, &id, json!({ "name": name })).await }
         }
-        SettingsRequest::DisconnectProvider { server, id, name } => {
-            let result = match srv.integration(&id, None).await {
-                Ok(i) => {
-                    let creds: Vec<String> = i.connections.iter().filter(|c| c.credential).map(|c| c.id.clone()).collect();
-                    if creds.is_empty() {
-                        Err(t!("provider.disconnect.toast.noCredentials.description", provider = name))
-                    } else {
-                        let mut removed = Ok(());
-                        for c in &creds {
-                            if let Err(e) = srv.credential_remove(c).await {
-                                removed = Err(e);
-                                break;
-                            }
-                        }
-                        removed
-                    }
-                }
-                Err(e) => Err(e),
-            };
+        SettingsRequest::DisconnectProvider { server, id, name, target } => {
+            let result = crate::provider_removal::disconnect(srv, &id, &name, target).await;
             SettingsReply::ProviderDisconnected { server, name, result }
         }
         SettingsRequest::ActivateAccount { server, credential, provider, label } => account_write(
