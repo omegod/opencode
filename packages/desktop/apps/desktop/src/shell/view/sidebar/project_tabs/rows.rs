@@ -1,6 +1,7 @@
 use super::*;
 use crate::popup::MenuButton as _;
 use crate::tabs::pins::{self, PinRef};
+use opencode_kit::model::{Message, SessionInfo, Transcript, message_created};
 use opencode_ui::style::{Dot, status_dot};
 use rune::AnimExt;
 
@@ -184,7 +185,7 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
         Some(crate::TabStatus::Failed) => Some(status_dot(p, Dot::Failed, 6.0)),
         Some(crate::TabStatus::Busy) | None => tab
             .filter(|t| !t.is_draft())
-            .map(|t| session_facts(s, t).0)
+            .map(|t| session_time(s, t))
             .filter(|ms| *ms > 0)
             .map(|ms| {
                 text(opencode_feature_switcher::relative_time(s.now_minute_ms(), ms))
@@ -251,23 +252,25 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
     draggable(uid, item, drag::Kind::Session, App::select_tab)
 }
 
-fn session_facts(s: &App, t: &crate::tabs::Tab) -> (i64, bool) {
+fn session_time(s: &App, t: &crate::tabs::Tab) -> i64 {
+    // Permission and metadata changes also bump time.updated, even on dormant tabs.
+    let activity = |info: Option<&SessionInfo>, transcript: Option<&Transcript>| {
+        let last = match transcript.and_then(|tr| tr.messages.last()) {
+            Some(Message::Assistant(a)) => a.completed.unwrap_or(a.created),
+            Some(message) => message_created(message).unwrap_or(0),
+            None => 0,
+        };
+        last.max(info.map_or(0, |i| i.idle.unwrap_or(0)))
+    };
     if t.server == *s.checkout.active_untracked() {
-        let page = rune::Tracked::untracked(&s.recent_page);
-        return s
-            .session_untracked(&t.id)
-            .map_or((0, false), |i| (page.time(i), i.is_archived()));
+        return activity(s.session_untracked(&t.id), rune::Tracked::untracked(&s.transcripts).get(&t.id));
     }
     s.checkout
         .with_parked_nav(&t.server, |link, _, _, _, _| {
-            link.with_nav_data(|_, sessions, page, _, _, _, _, _| {
-                sessions
-                    .iter()
-                    .find(|i| i.id.as_str() == t.id)
-                    .map(|i| (page.time(i), i.is_archived()))
+            link.with_home_data(|_, sessions, transcripts, _, _| {
+                activity(sessions.iter().find(|i| i.id.as_str() == t.id), transcripts.get(&t.id))
             })
         })
         .flatten()
-        .flatten()
-        .unwrap_or((0, false))
+        .unwrap_or(0)
 }
