@@ -537,9 +537,7 @@ pub async fn history(server: &Server, sid: &str, attachment: &str) -> Result<Vec
 }
 
 pub async fn read_prompts(server: &Server, sid: &str, attachment: &str, recent: bool) -> Result<Vec<Prompt>, String> {
-    let mut out = Vec::new();
-    let mut cursor: Option<String> = None;
-    let mut cursor_retried = false;
+    let (mut out, mut cursor, mut cursor_retried) = (Vec::new(), None, false);
     loop {
         let after = cursor.as_deref().map(|c| format!("&cursor={}", percent_encode(c))).unwrap_or_default();
         // Matches `packages/app/src/session/dialog-jump-to-message.tsx:121` (30 s per page,
