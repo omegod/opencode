@@ -8,15 +8,15 @@ use std::collections::HashMap;
 mod actions;
 mod drag;
 mod menu;
-use drag::{Gesture, draggable};
+mod pinned;
 mod rows;
+use drag::{Gesture, draggable};
 
 const STORE: &str = "fork.projectTabs";
 const SERVER: &str = "classic-server:";
-const PINNED: &str = "classic-pinned";
 /// Rows (the `项目` disclosure, project names, session titles): 500, lighter than the official
 /// `UI_MED` 530 the surrounding chrome uses.
-pub(super) const ROW: TextStyle = TextStyle { weight: 500.0, ..UI_MED };
+const ROW: TextStyle = TextStyle { weight: 500.0, ..UI_MED };
 pub(crate) static STATE: opencode_kernel::Slot<State> = opencode_kernel::Slot::new();
 
 #[derive(Default)]
@@ -157,21 +157,8 @@ fn reorder(s: &mut App, from: &str, to: &str) {
     save(s);
 }
 
-fn pinned(s: &App) -> Vec<pins::PinRef> {
-    pins::visible_items(s)
-        .into_iter()
-        .flat_map(|item| match item {
-            pins::PinItem::Session(r) => vec![r],
-            pins::PinItem::Group(g) => g.sessions,
-        })
-        .collect()
-}
-
 pub(crate) fn order(s: &App) -> Vec<String> {
-    let mut out = Vec::new();
-    if !folded(s, PINNED) {
-        out.extend(pinned(s).iter().map(|r| r.uid()));
-    }
+    let mut out = pinned::order(s);
     for g in groups(s) {
         if !folded(s, &format!("{SERVER}{}", g.server.as_str())) && !folded(s, &g.id) {
             out.extend(g.members);
@@ -191,19 +178,13 @@ pub(super) fn view(s: &App, p: &Pal, top: f32, peek: bool) -> El {
     } else {
         row_motion::GLIDE
     };
-    let mut items = col()
+    let items = col()
         .key("project-items")
         .w_full()
         .gap(drag::GAP)
         .pb(12.0 + gesture.reserve())
         .motion(motion);
-    let pins = pinned(s);
-    if !pins.is_empty() {
-        items = items.child(actions::disclosure(s, p, PINNED.into(), t!("sidebar.recent.pin").into()).w_full());
-        if !folded(s, PINNED) {
-            items = items.children(pins.into_iter().map(|r| rows::session(s, p, r.uid(), Some(r))));
-        }
-    }
+    let mut items = pinned::append(s, p, items);
     let list = groups(s);
     let registry: Vec<_> = crate::servers::registry::visible(s).into_iter().map(|e| e.key()).collect();
     // With zero or one server represented, the single heading offers every server's projects.

@@ -22,8 +22,12 @@ fn focus_composer(s: &mut App, tx: &mut Tx) {
         return;
     }
     s.search.focused = false;
-    s.kernel.slots.get_mut(&crate::find::FIND).input.focused = false;
-    s.kernel.slots.get_mut(&crate::panels::SIDE).focus.blur();
+    if s.kernel.slots.try_untracked(&crate::find::FIND).is_some_and(|f| f.input.focused) {
+        s.kernel.slots.get_mut(&crate::find::FIND).input.focused = false;
+    }
+    if s.kernel.slots.try_untracked(&crate::panels::SIDE).is_some_and(|side| side.focus.is_focused()) {
+        s.kernel.slots.get_mut(&crate::panels::SIDE).focus.blur();
+    }
     super::super::super::blur_fields(s);
     s.composer.focused = true;
     tx.focus("prompt", tx.focus_visible());
@@ -402,12 +406,7 @@ impl binding::Service for ComposerServiceHost {
 
     fn is_empty(&self, _ctx: &mut HostCtx<'_>) -> JsResult<bool> {
         cx::read(Dep::ComposerEmpty);
-        with_app("Composer.IsEmpty", |app| {
-            let empty_text = app.mention_wire().text.is_empty();
-            let no_attach = !app.composer_ext.attach.any();
-            let no_quote = !app.kernel.slots.get(&crate::quote::QUOTE).any();
-            Ok(empty_text && no_attach && no_quote)
-        })
+        with_app("Composer.IsEmpty", |app| Ok(app.composer_draft_is_empty()))
     }
 
     fn agent(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Option<String>> {

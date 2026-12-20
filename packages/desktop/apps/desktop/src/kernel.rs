@@ -169,7 +169,7 @@ macro_rules! delegate_app_host_methods {
     (@one toast_say) => { fn toast_say(&mut self, title: &str, description: &str) { crate::status_toast::say(self, title, description); } };
     (@one toast_succeed) => { fn toast_succeed(&mut self, title: &str, description: &str) { crate::status_toast::succeed(self, title, description); } };
     (@one write_server) => { fn write_server(&mut self, write: opencode_kit::client::Write) -> bool { crate::App::write(self, write) } };
-    (@one models) => { fn models(&self) -> &[session_view::pickers::Model] { &self.composer_ext.pickers.catalog.models } };
+    (@one models) => { fn models(&self) -> &[opencode_pickers::Model] { &self.composer_ext.pickers.catalog.models } };
     (@one close_side_tab) => { fn close_side_tab(&mut self, key: &str, tx: &mut rune::Tx) { crate::App::close_side_tab(self, key, tx); } };
 }
 pub(crate) use delegate_app_host_methods;
@@ -289,10 +289,10 @@ pub fn build() -> Kernel<App> {
             })
         };
     }
-    b.register_overlay(pal_overlay!("overlay.pickers", layer::SURFACE_POPOVER, |s, p| session_view::pickers::view::layer(s, &p)).above("narrow.sheet"));
+    b.register_overlay(pal_overlay!("overlay.pickers", layer::SURFACE_POPOVER, |s, p| opencode_pickers::view::layer(s, &p)).above("narrow.sheet"));
     b.register_overlay(
         pal_overlay!("overlay.diagram", layer::MEDIA_LIGHTBOX, |s, p, cx| crate::diagram::view(s, &p, cx))
-            .above("overlay.attachments.viewer")
+            .with_is_open(|s| rune::Tracked::untracked(&s.timeline_fx.diagram).is_open()).above("overlay.attachments.viewer")
             .with_key(crate::diagram::key)
             .after_key("overlay.tool_details"),
     );
@@ -303,14 +303,14 @@ pub fn build() -> Kernel<App> {
     );
     // Visually below `plugin.popover` (PLUGIN_TOP), runs first in `key_band::POPUP` so an
     // open context/dropdown menu takes Escape and navigation keys before every other overlay.
-    b.register_overlay(pal_overlay!("overlay.chip_preview", layer::CHROME_POPUP, |s, p, cx| (!s.popup.is_open()).then(|| session_view::session_chips::preview::view(s, &p, cx)).flatten().into_iter().collect()));
+    b.register_overlay(pal_overlay!("overlay.chip_preview", layer::CHROME_POPUP, |s, p, cx| (!s.popup.is_open()).then(|| session_view::session_chips::preview::view(s, &p, cx)).flatten().into_iter().collect()).with_is_open(|s| !s.popup.is_open() && s.kernel.slots.get(&crate::app::CHIP_PREVIEW).is_open()));
     b.register_overlay(
         pal_overlay!("overlay.popup", layer::CHROME_POPUP, |s, p| crate::popup::view(s, &p))
             .above("overlay.tab_preview")
             .above("overlay.chip_preview")
             .with_key(crate::popup::key),
     );
-    b.register_overlay(pal_overlay!("overlay.status_toast", layer::TOAST, |s, p| crate::status_toast::view(s, &p).into_iter().collect()));
+    b.register_overlay(pal_overlay!("overlay.status_toast", layer::TOAST, |s, p| crate::status_toast::view(s, &p).into_iter().collect()).with_is_open(|s| !s.toast.stack.entries().is_empty()));
     // `KeySequenceHint` (`key-sequence.tsx`): the chord in progress, at the window's foot.
     b.register_overlay(
         pal_overlay!("overlay.key_sequence", layer::TOAST, |s, p| crate::key_sequence::view(s, &p).into_iter().collect())
@@ -326,12 +326,12 @@ pub fn build() -> Kernel<App> {
     );
     b.register_overlay(
         pal_overlay!(crate::servers::dialog::OVERLAY_ID, layer::ELEVATED_DIALOG, |s, p, cx| crate::servers::dialog::view(s, &p, cx))
-            .above("plugin.dialog")
+            .with_is_open(crate::servers::dialog::is_open).above("plugin.dialog")
             .with_dismiss(crate::servers::dialog::close),
     );
     b.register_overlay(
         pal_overlay!(crate::servers::remove::OVERLAY_ID, layer::ELEVATED_DIALOG, |s, p, cx| crate::servers::remove::view(s, &p, cx))
-            .above(crate::servers::dialog::OVERLAY_ID)
+            .with_is_open(|s| !matches!(s.kernel.slots.get(&crate::servers::remove::REMOVE), crate::servers::remove::State::Closed)).above(crate::servers::dialog::OVERLAY_ID)
             .with_dismiss(crate::servers::remove::cancel),
     );
     b.register_escape_layer(
@@ -360,8 +360,7 @@ pub fn build() -> Kernel<App> {
         crate::app::FIXTURE_SENDS, crate::app::AGENT_HOVER, crate::app::CHIP_PREVIEW, crate::view::sidebar::pins::HEARD,
         crate::session_catalog::CATALOG,
         crate::session::meta::flags::FLAGS, crate::session::composer::secrets::COMPOSER_SECRETS,
-        crate::shell::view::sidebar::SIDEBAR_LIVE,
-        crate::shell::view::sidebar::project_tabs::STATE,
+        crate::shell::view::sidebar::SIDEBAR_LIVE, crate::shell::view::sidebar::project_tabs::STATE,
         crate::events::TAIL_CHANGE,
         crate::speech::SPEECH, crate::crash_notice::CRASH_NOTICE, crate::deep_links::LOOKUPS,
         crate::diag_capture::DIAG_CAPTURE, crate::export_logs::EXPORT_LOGS, crate::install_cli::INSTALL_CLI,
@@ -372,7 +371,7 @@ pub fn build() -> Kernel<App> {
         crate::popup::FALLBACK_SEQ, crate::tick::NOW_MINUTE, crate::tick::NOW_SECOND,
         crate::session::pages::HOVER_PREFETCH, crate::view::home::list::HOME_HOVER,
         crate::plugin_host::WINDOW_SLOT_REGIONS, crate::knobs::SAVED_KNOBS,
-        crate::view::splash::SPLASH, crate::view::HEADER_FIT, crate::shell::chrome::forms::DOCK_FACE_CACHE,
+        crate::view::splash::SPLASH, crate::view::HEADER_FIT, crate::view::SESSION_OVERLAY_REGIONS, crate::shell::chrome::forms::DOCK_FACE_CACHE,
     );
     #[cfg(not(target_arch = "wasm32"))]
     b.register_slot(&crate::servers::sidecar::VERSION_NOTICE);
@@ -591,6 +590,7 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
     // `source`/session state before turn diffs start.
     b.schedule(stage::REACT_PANELS, "turn_diffs.poll", |s, _, _| s.poll_turn_diffs()).after("workspace_tools.rune_mcp");
 
+    b.schedule(stage::REACT_STATUS, "key_sequence.focus", crate::key_sequence::poll_focus_scope);
     b.schedule(stage::REACT_STATUS, "reconnect.poll", |s, _, tx| crate::reconnect::poll(s, tx));
     // Known: `reconnect.poll` calls `session_state::reconnected` mutating `services.session_states`.
     b.schedule(stage::REACT_STATUS, "session_state.poll", |s, _, tx| crate::session_state::poll(s, tx))

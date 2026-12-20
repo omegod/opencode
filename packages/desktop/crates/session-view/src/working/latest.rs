@@ -80,8 +80,8 @@ impl Track {
     }
 }
 
-pub(super) fn step<S: TimelineHost>(
-    s: &S,
+pub(super) fn step(
+    s: &dyn super::ops::WorkingOps,
     seen: Option<(&str, LiveActivity)>,
     detail: &Detail,
     now: f64,
@@ -95,7 +95,7 @@ pub(super) fn step<S: TimelineHost>(
         {
             return None;
         }
-        s.with_transcript(session, |t| {
+        super::ops::with_transcript(s, session, |t| {
             let mut result = None;
             super::walk_trailing_thoughts(
                 &t.messages,

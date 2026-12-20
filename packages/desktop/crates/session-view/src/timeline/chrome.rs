@@ -7,31 +7,12 @@ use opencode_kit::model::{self, Inbox, Message, Part, Transcript};
 use rune::{El, KeyboardDismissMode, ScrollSpec, col, el, row, text};
 
 use super::{
-    FULLY_PROJECTED, Projection, RowContent, TAIL, attachments, echoes_user_shell_in, interrupted,
-    lru, projection, span,
+    Projection, RowContent, TAIL, attachments, echoes_user_shell_in, interrupted, span,
 };
 use crate::focus::FocusExt;
 use crate::palette::Pal;
 use crate::style::UI;
 use crate::turns;
-
-#[inline(never)]
-pub(super) fn is_fully_projected_cached(source_id: u64, session: &str) -> bool {
-    let lookup = (source_id, session);
-    FULLY_PROJECTED.with_borrow(|m| m.get(&lookup as &dyn lru::SessionKey).is_some())
-}
-
-#[inline(never)]
-pub(super) fn record_fully_projected(source_id: u64, session: &str) {
-    let lookup = (source_id, session);
-    FULLY_PROJECTED.with_borrow_mut(|m| {
-        if projection::is_climbing() {
-            m.remove(&lookup as &dyn lru::SessionKey);
-        } else {
-            m.insert_or_evict(lru::OwnedSessionKey(source_id, session.to_owned()), ());
-        }
-    });
-}
 
 pub(super) struct ScrollFactsInput {
     pub(super) sticky: f32,
@@ -55,7 +36,10 @@ pub(super) fn record_scroll_facts(marks: &crate::recall::Marks, input: ScrollFac
         input.more_above,
     );
     if input.sticky_fade {
-        facts.0 |= crate::recall::ScrollFacts::FADE;
+        facts.0 |= crate::recall::ScrollFacts::FADE | crate::recall::ScrollFacts::CERTIFIED_FADE;
+        if !input.has_inline_header {
+            facts.0 |= crate::recall::ScrollFacts::CERTIFIED_STICKY_HEADER;
+        }
     }
     if input.lane > 0.0 {
         facts.0 |= crate::recall::ScrollFacts::ACTIVITY_LANE;
@@ -69,6 +53,7 @@ pub(super) fn timeline_stack_base(
     fade_floor: f32,
     assistive: bool,
     title: Option<&str>,
+    busy: bool,
 ) -> El {
     // Follow the live split. The start-edge hold in packages/app/src/session/timeline/virtualizer.tsx
     // makes end-aligned bubbles jump and would offset rows a second time on close.
@@ -95,7 +80,7 @@ pub(super) fn timeline_stack_base(
     if assistive {
         // `caret_browsing(true)` marks this `selection_group` focusable during commit flatten;
         // `role("document")` enables UIA `TextPattern` / `TextPattern2` over descendant text runs,
-        // and `landmark_entry()` lets F6 / Shift+F6 land here from the labelled `region` shell
+        // and `landmark_entry()` lets F6 / Shift+F6 land here from the enclosing `main` landmark
         // when `scope_memory` has no prior remembered focus in the region.
         // On `wasm32` keep `tab_index(-1)` so Tab skips it for pointer users while F6 and browse
         // mode still reach it; `focus_inset` paints only under keyboard focus modality.
@@ -107,6 +92,7 @@ pub(super) fn timeline_stack_base(
         };
         base.caret_browsing(true)
             .role("document")
+            .busy(busy)
             .landmark_entry()
             .focus_inset(p)
             .tab_index(if cfg!(not(target_arch = "wasm32")) { 0 } else { -1 })
@@ -265,8 +251,6 @@ pub(super) fn timeline_viewport_shell(
         // opencode#65758), with no ring: the rows inside show focus (opencode#65690).
         .focusable(true)
         .tab_index(-1)
-        .role("region")
-        .label_static(opencode_i18n::t!("session.tab.session"))
         .no_focus_ring()
         // Either a legacy inline header or the non-sticky `HEADER_H` spacer preserving scroll
         // coordinates while the stationary overlay header sits outside `scroll-{id}` (`rune#6503`).

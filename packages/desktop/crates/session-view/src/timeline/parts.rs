@@ -8,6 +8,7 @@ pub(crate) use markdown::markdown_view_find_in;
 pub(super) use markdown::markdown_view_top;
 
 use opencode_kit::model::{self, InboxItem, Message, Part, Transcript};
+use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{Color, El, TextHighlight, TextStyle, Tx, row, text};
 
 use crate::TimelineHost;
@@ -231,7 +232,7 @@ pub fn user_bubble<S: TimelineHost>(
         // `packages/session-ui/src/components/message-part.css:195-213`).
         let parts = crate::user_parts::bubble_badges(s, p, id, body, ink);
         let highlights = if !pending {
-            s.find_text_highlights(p, &format!("u-{id}"))
+            with_prefixed_key("u-", id, |key| s.find_text_highlights(p, key))
         } else {
             Vec::new()
         };
@@ -522,10 +523,11 @@ pub fn latest_copy_message<S: TimelineHost>(s: &S, t: &Transcript) -> Option<usi
 
 pub(super) fn rest_trim() {
     ui::rest_trim();
+    super::rhythm::rest_trim();
 }
 
 pub(super) fn cache_bytes() -> usize {
-    ui::cache_bytes()
+    ui::cache_bytes().saturating_add(super::rhythm::cache_bytes())
 }
 
 /// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, tokens/sec, and
@@ -592,13 +594,12 @@ pub(super) fn footer_top(t: &Transcript, reply: Option<usize>, sources: bool) ->
     let Some((pi, text)) = last_reply_part(&t.messages[mi]) else {
         return gap;
     };
-    let epoch = t.text_append_proof(mi, pi).map(|p| p.epoch.get());
-    text.with_str(|body| {
-        let facts = super::row_height::reply_facts(body, epoch);
-        if facts.code {
-            gap.max(COPY_AT.1 + 16.0)
-        } else {
-            gap + facts.trim.round()
-        }
-    })
+    let (code, trim) = super::rhythm::reply_tail_prose(text, || {
+        t.text_append_proof(mi, pi).map(|p| p.epoch.get())
+    });
+    if code {
+        gap.max(COPY_AT.1 + 16.0)
+    } else {
+        gap + trim.round()
+    }
 }
