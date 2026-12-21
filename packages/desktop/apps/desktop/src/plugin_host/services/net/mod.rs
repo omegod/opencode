@@ -318,12 +318,28 @@ pub(super) fn rpc_spec_host(
         return Ok(());
     }
     let (explicit_server, params) = server_opts_from_spec(options);
-    // `packages/protocol/src/groups/rpc.ts:7-18`, `packages/server/src/handlers/rpc.ts:8-12`:
     // RPC POST bodies wrap the argument under `{ "input": ... }` (or `{}` when omitted).
-    let body = Some(match input {
+    let body = match input {
         None => serde_json::json!({}),
         Some(v) => serde_json::json!({ "input": Data::from_val(ctx, v).to_json() }),
-    });
+    };
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let (params, body) = {
+        let mut params = params;
+        let mut body = body;
+        if rpc_id == "experimental.computer-use"
+            && explicit_server.as_deref() == Some("local")
+            && caller.tier == crate::plugin_host::Tier::Bundled
+            && &**caller.id == "computer-use"
+            && let Some(key) = crate::workspace::servers::sidecar::computer_use::key()
+        {
+            crate::plugin_host::cx::with_app(|app| {
+                crate::plugin_host::native::computer_use::prepare(app, method, &mut body["input"])
+            }).transpose().map_err(JsError::runtime)?;
+            params.headers.push(("x-rune-cua-desktop".into(), key.to_owned()));
+        }
+        (params, body)
+    };
     let path = format!("/api/rpc/{}/{}", encode_uri(rpc_id), encode_uri(method));
     dispatch_server_response(
         app_half,
@@ -332,7 +348,7 @@ pub(super) fn rpc_spec_host(
         explicit_server,
         "POST".to_owned(),
         path,
-        body,
+        Some(body),
         params,
         done.into_raw(),
     )

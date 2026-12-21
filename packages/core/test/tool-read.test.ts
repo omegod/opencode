@@ -129,6 +129,7 @@ const locationLayer = Layer.succeed(
   Location.Service.of(location({ directory: AbsolutePath.make(process.cwd()) })),
 )
 const unavailableImage = Layer.mock(Image.Service, {
+  limits: () => ({ autoResize: true, maxWidth: 2_000, maxHeight: 2_000, maxBase64Bytes: 5 * 1024 * 1024 }),
   normalize: () => Effect.fail(new Image.ResizerUnavailableError()),
 })
 const readLayer = (imageLayer: Layer.Layer<Image.Service>) =>

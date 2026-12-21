@@ -9,10 +9,32 @@
 #   scripts/dev-fast.sh [app args...]
 #   OPENCODE_DEV_OFFICE=1 scripts/dev-fast.sh [app args...]
 #   OPENCODE_DEV_SCCACHE=1 scripts/dev-fast.sh [app args...]
+#   OPENCODE_DEV_CUA=1 scripts/dev-fast.sh [app args...]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
+
+if [ "${OPENCODE_DEV_CUA:-0}" = "1" ]; then
+  export OPENCODE_CUA_RUNTIME="$ROOT/../plugin-computer-use/runtime"
+  if [ ! -x "$OPENCODE_CUA_RUNTIME/bin/node" ] || [ ! -f "$OPENCODE_CUA_RUNTIME/bin/action-model.ts" ] \
+    || [ ! -f "$OPENCODE_CUA_RUNTIME/bin/surface.node" ] || [ "$OPENCODE_CUA_RUNTIME/surface.m" -nt "$OPENCODE_CUA_RUNTIME/bin/surface.node" ] \
+    || [ ! -f "$OPENCODE_CUA_RUNTIME/node_modules/@deepseek-ai/dsh-app-cast/lib/index.js" ]; then
+    bash "$OPENCODE_CUA_RUNTIME/setup.sh"
+  fi
+  animator="$OPENCODE_CUA_RUNTIME/node_modules/@deepseek-ai/dsh-cua-animations/native"
+  if [ ! -x "$animator/bin/darwin-arm64/dsh-cua-animator" ] || [ ! -f "$animator/bin/darwin-arm64/WindowBorder.metal" ]; then
+    "$OPENCODE_CUA_RUNTIME/bin/node" "$animator/build.mjs"
+  fi
+  export OPENCODE_DESKTOP_CLI_DEV="$ROOT/../cli"
+  export OPENCODE_DESKTOP_SERVER_CHANNEL=local
+  export OPENCODE_DESKTOP_ISOLATED_SERVER=1
+  export OPENCODE_DESKTOP_REUSE_SERVER=0
+  # A previous crashed desktop's private service cannot accept this window's approvals.
+  export OPENCODE_VERSION="0.0.0-cua.$(date +%s).$$"
+  export OPENCODE_DB=opencode-computer-use.db
+  export OPENCODE_FLAGS="${OPENCODE_FLAGS:+$OPENCODE_FLAGS,}computer_use"
+fi
 
 # Keep English embedded and load the other locales on demand from `target/dev-fast/i18n/`
 # without enabling `apps/desktop`'s macOS font-bundle `cfg(bundle_assets)`.

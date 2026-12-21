@@ -45,6 +45,7 @@ import { Shell } from "./shell.js"
 import { ShellSelect } from "./shell/select.js"
 import { Reference } from "./reference.js"
 import { Rpc } from "./rpc.js"
+import { ComputerUseSession } from "./tool/computer-use/session.js"
 import { WebSearch } from "./websearch.js"
 import { EnvSecretInstructions } from "./env-secret/instructions.js"
 import { ReferenceInstructions } from "./reference/instructions.js"
@@ -81,6 +82,7 @@ const nodes = [
   Command.node,
   Reference.node,
   Rpc.node,
+  ComputerUseSession.node,
   WebSearch.node,
   Integration.node,
   Provider.node,

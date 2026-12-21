@@ -166,6 +166,8 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
 
     fn register(&self, builder: &mut opencode_kernel::KernelBuilder<App>) {
         builder.register_slot(&runtime::engine::PSYCHOSCRIPT_ENGINE);
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        builder.register_slot(&crate::plugin_host::native::computer_use::PREVIEWS);
         builder.add_setup("plugin_host.engine_waker", |s, w| {
             rune::split::set_stale_build_waker(w.clone());
             s.kernel.slots.get_or_default_mut_untracked(&runtime::engine::PSYCHOSCRIPT_ENGINE).set_waker(w);

@@ -92,12 +92,21 @@ fn apply_unix_shell_env(env: &mut BTreeMap<String, String>, shell_env: &BTreeMap
     }
 }
 
+pub(super) fn isolated_dir() -> Option<PathBuf> {
+    let data = super::host::data_dir()?;
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if super::computer_use::enabled() {
+        return Some(data.join("computer-use"));
+    }
+    Some(data)
+}
+
 fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     env.insert("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY".into(), "true".into());
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
 
-    if isolated && let Some(data) = super::host::data_dir() {
+    if isolated && let Some(data) = isolated_dir() {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
     }
 

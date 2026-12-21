@@ -231,6 +231,22 @@ fn embedded_builtins() -> &'static [EmbeddedBuiltin] {
 /// The built-ins: the copies built into the binary, after (in a debug build) the repository's
 /// folders, so saving one reloads it. A release build reads no file here.
 pub fn builtins() -> Vec<Found> {
+    let mut plugins = all_builtins();
+    plugins.retain(|plugin| available(&plugin.manifest.id));
+    plugins
+}
+
+fn available(id: &str) -> bool {
+    if id != "computer-use" {
+        return true;
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    return crate::workspace::servers::sidecar::computer_use::enabled();
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    false
+}
+
+fn all_builtins() -> Vec<Found> {
     #[cfg(disk_builtins)]
     {
         opencode_plugin_runtime::sources::scan(Tier::Bundled, disk::root())
@@ -261,6 +277,9 @@ pub fn builtins() -> Vec<Found> {
 /// Looks up a single built-in plugin by manifest `id`, preferring the repository folder in debug
 /// builds and cloning only the matched cached embedded manifest otherwise.
 pub fn builtin_by_id(id: &str) -> Option<Found> {
+    if !available(id) {
+        return None;
+    }
     #[cfg(disk_builtins)]
     {
         read_dir_builtin(disk::root(), id).or_else(|| {

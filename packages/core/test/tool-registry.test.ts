@@ -37,6 +37,7 @@ import { testEffect } from "./lib/effect"
 import { codeModeServices } from "./fixture/codemode"
 
 const imageStore = Layer.mock(Image.Service, {
+  limits: () => ({ autoResize: true, maxWidth: 2_000, maxHeight: 2_000, maxBase64Bytes: 5 * 1024 * 1024 }),
   normalize: (resource, content) => {
     if (resource === "corrupt.png") return Effect.fail(new Image.DecodeError({ resource }))
     if (resource === "passthrough.png") return Effect.succeed(content)

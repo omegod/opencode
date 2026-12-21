@@ -1,0 +1,97 @@
+[
+  {
+    "id": "cua_first",
+    "input": {
+      "code": "const program = await tools.cua_run_code({ code: \"globalThis.visits = 1; var app = await cua.getApp(\\\"test.fixture\\\"); await app.sendKeyEvent(\\\"w\\\", \\\"down\\\"); var win = await app.getWindow('7'); await win.getAccessibilityTree(); await win.click(\\\"0\\\"); inspect(JSON.stringify({ visits, bindings: Object.keys(tools), app: app.appHandle, window: win.windowId }))\", description: \"Select the fixture window and click Increment\" });\ninspect(JSON.stringify({ cuaTools: Object.keys(tools).filter(name => name.startsWith(\"cua\")), logs: program.logs }))",
+      "description": "Select the fixture window and click Increment"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "sendKeyEvent",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "w",
+          "direction": "down"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-1",
+          "elementId": "0"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\"cuaTools\":[\"cua_run_code\"],\"logs\":[\"{\\\"visits\\\":1,\\\"bindings\\\":[\\\"cua\\\"],\\\"app\\\":\\\"fixture-app\\\",\\\"window\\\":\\\"7\\\"}\\n\"]}\n"
+      }
+    ]
+  },
+  {
+    "id": "cua_reuse",
+    "input": {
+      "code": "const program = await tools.cua_run_code({ code: \"await app.sendKeyEvent(\\\"w\\\", \\\"up\\\"); globalThis.visits++; await win.getAccessibilityTree(); await win.click(\\\"0\\\"); inspect(JSON.stringify({ visits, app: app.appHandle, window: win.windowId, tree: await win.getAccessibilityTree(), bindings: Object.keys(tools) }))\", description: \"Reuse the retained application and window\" });\ninspect(JSON.stringify({ cuaTools: Object.keys(tools).filter(name => name.startsWith(\"cua\")), logs: program.logs }))",
+      "description": "Reuse the retained application and window"
+    },
+    "actions": [
+      {
+        "method": "sendKeyEvent",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "w",
+          "direction": "up"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-2",
+          "elementId": "0"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\"cuaTools\":[\"cua_run_code\"],\"logs\":[\"{\\\"visits\\\":2,\\\"app\\\":\\\"fixture-app\\\",\\\"window\\\":\\\"7\\\",\\\"tree\\\":\\\"- [0] AXButton \\\\\\\"Increment\\\\\\\"\\\\n- AXStaticText \\\\\\\"Count: 2\\\\\\\"\\\",\\\"bindings\\\":[\\\"cua\\\"]}\\n\"]}\n"
+      }
+    ]
+  }
+]

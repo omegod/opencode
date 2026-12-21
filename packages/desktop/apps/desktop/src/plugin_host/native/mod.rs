@@ -11,6 +11,8 @@
 
 pub mod app_control;
 pub mod browser;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) mod computer_use;
 pub mod custom_diff;
 pub mod diff;
 pub mod embeds;

@@ -109,6 +109,7 @@ const locations = makeGlobalNode({
               ],
             }),
             Layer.mock(Image.Service, {
+              limits: () => ({ autoResize: true, maxWidth: 2_000, maxHeight: 2_000, maxBase64Bytes: 5 * 1024 * 1024 }),
               normalize: (resource, content) =>
                 content.mime === "image/heic"
                   ? Effect.fail(new Image.DecodeError({ resource }))

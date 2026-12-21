@@ -47,6 +47,9 @@ export const run = Effect.fnUntraced(function* (options: Options) {
 
 const processEffect = Effect.fnUntraced(function* (options: Options) {
   const inherited = process.env.OPENCODE_PTY_HANDOFF
+  const desktop = process.env.OPENCODE_CUA_DESKTOP
+  const directory = process.env.OPENCODE_CUA_RUNTIME
+  delete process.env.OPENCODE_CUA_DESKTOP
   delete process.env.OPENCODE_PTY_HANDOFF
   const handoff =
     inherited === undefined
@@ -101,6 +104,9 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
         {
+          ...(desktop && directory && hostname === "127.0.0.1" && process.env.OPENCODE_CLIENT === "desktop"
+            ? { computerUse: { directory, desktop: Redacted.make(desktop) } }
+            : {}),
           app: {
             name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
             version: OPENCODE_VERSION,

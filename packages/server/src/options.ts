@@ -1,11 +1,13 @@
 import { Database } from "@opencode/core/database/database"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { PersistentPty } from "@opencode/core/persistent-pty"
+import { ComputerUseSession } from "@opencode/core/tool/computer-use/session"
 import { Schema } from "effect"
 import type { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
 
 /** The application runtime: everything the service graph reads, with or without an HTTP listener in front. */
 export const AppOptions = Schema.Struct({
+  computerUse: Schema.optional(ComputerUseSession.Options),
   app: Schema.optional(
     Schema.Struct({
       name: Schema.optional(Schema.String),

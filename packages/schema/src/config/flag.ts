@@ -8,6 +8,7 @@ export const wildcard = "all"
  * named explicitly in `experimental.<key>` or `OPENCODE_FLAGS`. Read a flag with Core's `Flag.enabled("<key>")`.
  */
 export const registry = {
+  computer_use: "Offer Computer Use to explicitly connected local Rune desktop sessions on macOS. Requires the native runtime and explicit opt-in.",
   todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
   media_blob: "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   session_asset:
@@ -67,6 +68,7 @@ export type Key = keyof typeof registry
 export const ui: readonly Key[] = ["full_codemode", "mcp_apps", "env_secrets", "sidebar_multi_select", "no_project"]
 
 export const optInOnly: ReadonlySet<Key> = new Set([
+  "computer_use",
   "todo",
   "codemode_wait",
   "env_secrets",

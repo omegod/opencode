@@ -33,6 +33,7 @@ import { EnvSecretInstructions } from "../env-secret/instructions.js"
 import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
 import { Tool } from "../tool.js"
+import { ComputerUseSession } from "../tool/computer-use/session.js"
 import { modelTools } from "../tool/model-policy.js"
 import { WebSearch } from "../websearch.js"
 import { SessionCwd } from "./cwd.js"
@@ -135,6 +136,7 @@ const layer = Layer.effect(
     const skillInstructions = yield* SkillInstructions.Service
     const store = yield* SessionStore.Service
     const registry = yield* Tool.Service
+    const computer = yield* ComputerUseSession.Service
     const services = yield* CodeModeTool.services
     const api = yield* CodeModeApi.Service
     const agentRunner = yield* CodeModeAgents.Service
@@ -236,6 +238,8 @@ const layer = Layer.effect(
         !Permission.Policy.isActionDenied(policy, "subagent") &&
         (yield* SubagentDepth.reached(session, store, config)) === undefined
       if (!delegate) available.hidden.add("subagent")
+      const guidance = (yield* computer.resolve(sessionID))?.guidance
+      if (!guidance) available.hidden.add(ComputerUseSession.name)
       const tools = yield* registry.snapshot(policy, {
         mode,
         services,
@@ -273,6 +277,7 @@ const layer = Layer.effect(
           CodeModeInstructions.make(tools.codeModeCatalog),
           CodeModeAgents.instructions(codeModeAgents && tools.codeModeCatalog !== undefined, delegate),
           loaded.mcp,
+          ComputerUseSession.instructions(tools.definitions.some((tool) => tool.name === ComputerUseSession.name) ? guidance : undefined),
           loaded.references,
           loaded.skills,
           loaded.machines,
@@ -379,6 +384,7 @@ export const node = makeLocationNode({
     SkillInstructions.node,
     ThinkingSignature.node,
     Tool.node,
+    ComputerUseSession.node,
     WebSearch.node,
   ],
 })

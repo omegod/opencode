@@ -1,0 +1,5 @@
+<system-reminder>
+A user or an automated program interacted with windows 7 and 8.
+Another agent interacted with windows 7 and 9.
+Recheck any listed window before relying on an earlier observation.
+</system-reminder>

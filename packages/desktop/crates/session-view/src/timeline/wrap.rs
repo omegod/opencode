@@ -582,7 +582,7 @@ impl RowSpec {
                 .first()
                 .and_then(crate::turns::Step::tool_ref)
                 .is_some_and(|t| {
-                    !t.files.is_empty() || {
+                    t.has_standalone_gallery() || {
                         let cx = crate::tools::Ctx {
                             session,
                             live,

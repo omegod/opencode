@@ -35,7 +35,7 @@ pub struct Rule {
     pub category: Category,
     pub mode: Mode,
     pub layout: Layout,
-    /// Shows only once settled, and never folds into a group (a question).
+    /// Keep a separate row even when other calls are grouped.
     pub alone: bool,
     /// Never shows (to-dos).
     pub hidden: bool,
@@ -78,6 +78,7 @@ pub fn rule_bg(name: &str, background: bool) -> Rule {
         "shell" if background => r("shell", Category::Shell, Mode::Run, Layout::Event),
         "shell" => r("shell", Category::Shell, Mode::Run, Layout::Line),
         "execute" => r("execute", Category::Shell, Mode::Run, Layout::Line),
+        "cua_run_code" => Rule { alone: true, ..r("cua_run_code", Category::Tools, Mode::Tool, Layout::Line) },
         "subagent" => r("subagent", Category::Subagents, Mode::Tool, Layout::Event),
         "question" => Rule { alone: true, ..r("question", Category::Tools, Mode::Tool, Layout::Line) },
         "request_secret" => Rule { alone: true, ..r("request_secret", Category::Tools, Mode::Tool, Layout::Line) },

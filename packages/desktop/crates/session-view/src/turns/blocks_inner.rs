@@ -378,7 +378,7 @@ pub(super) fn calls_foot_in(
             let Some(first) = steps.first() else {
                 return TRIGGER_INSET;
             };
-            let has_images = first.tool_ref().is_some_and(|t| !t.files.is_empty());
+            let has_images = first.tool_ref().is_some_and(|t| t.has_standalone_gallery());
             if has_images
                 || first
                     .tool_ref()
@@ -489,7 +489,7 @@ pub(super) fn find_turn_media_for_tool(t: &Transcript, tool_id: &str) -> Option<
 pub(super) struct CallsHooks<'a> {
     pub(super) files: &'a dyn Fn() -> El,
     pub(super) reads: &'a dyn Fn(&[Call<'_>]) -> El,
-    pub(super) gallery: &'a dyn Fn(&str, &str, &[Attachment]) -> Option<El>,
+    pub(super) gallery: &'a dyn Fn(&Call<'_>, &str, &[Attachment]) -> Option<El>,
     pub(super) one_body: &'a dyn Fn(&Call<'_>) -> El,
     pub(super) one_app: &'a dyn Fn(&Call<'_>) -> Option<El>,
 }
@@ -514,7 +514,7 @@ pub(super) fn calls_in(kind: Calls, steps: &[Step], hooks: &CallsHooks<'_>) -> E
                     None
                 } else {
                     with_key(format_args!("step-images-{}", first.id), |k| {
-                        (hooks.gallery)(first.id, k, files)
+                        (hooks.gallery)(first, k, files)
                     })
                 };
                 let body = (hooks.one_body)(first);

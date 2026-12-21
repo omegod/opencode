@@ -1,0 +1,468 @@
+[
+  {
+    "id": "cua-ptc-activity-without-inspect",
+    "input": {
+      "code": "const app = await tools.cua({ method: 'getApp', params: { selector: 'test.fixture' } });\nfor (const windowId of ['7', '8', '7', '9', '7']) {\n  await tools.cua({ method: 'getState', params: { appHandle: app.appHandle, windowId } });\n}",
+      "description": "Read three windows and revisit window 7"
+    },
+    "actions": [
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "8"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "9"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "(run_code completed with no output)"
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-native-result",
+    "input": {
+      "code": "const { readFile } = await import('node:fs/promises');\nconst app = await tools.cua({ method: 'getApp', params: { selector: 'test.fixture' } });\nconst target = { appHandle: app.appHandle, windowId: '7' };\nconst first = await tools.cua({ method: 'getState', params: { ...target, maxElements: 1 } });\nconst state = first.truncated ? await tools.cua({ method: 'getState', params: { ...target, maxElements: 16 } }) : first;\nconst shot = await tools.cua({ method: 'screenshot', params: { appHandle: app.appHandle, windowId: '7' } });\nconst bytes = await readFile(shot.path);\ninspect({ appHandle: app.appHandle, initiallyTruncated: first.truncated, recoveredTextField: !first.tree.includes('AXTextField') && state.tree.includes('AXTextField'), hasIncrement: state.tree.includes('Increment'), pngBytes: bytes.length, signature: bytes.subarray(0, 8).toString('hex'), imageWidth: shot.width, imageHeight: shot.height }, shot); return;",
+      "description": "Read native CUA values and receive one screenshot"
+    },
+    "actions": [
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "maxElements": 1
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "maxElements": 16
+        }
+      },
+      {
+        "method": "screenshot",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\n  appHandle: 'fixture-app',\n  initiallyTruncated: true,\n  recoveredTextField: true,\n  hasIncrement: true,\n  pngBytes: 90,\n  signature: '89504e470d0a1a0a',\n  imageWidth: 1,\n  imageHeight: 1\n}\n"
+      },
+      {
+        "type": "image",
+        "attachment": {
+          "attachmentId": "sha256:999f1d1527ee7e79266f16add5430fff76b1225d742464a5b1ff1f02971bb8ee",
+          "mediaType": "image/png",
+          "width": 1,
+          "height": 1,
+          "bytes": 90
+        }
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-ax-failure",
+    "input": {
+      "code": "const { readFile, writeFile, unlink } = await import('node:fs/promises');\nconst { resolve } = await import('node:path');\nconst { pathToFileURL } = await import('node:url');\nconst { connectCua } = await import(pathToFileURL(resolve('cua-bridge.mjs')).href);\nawait writeFile('fixture-ax-failure', '');\ntry {\n  const cua = connectCua(() => tools.cua);\n  const app = await cua.getApp('test.fixture');\n  const windows = await app.getWindows();\n  const window = await app.getWindow(windows[0].windowId);\n  const failures = [];\n  for (const surface of [app, window]) {\n    try { await surface.getAccessibilityTree(); throw new Error('Expected AX failure'); }\n    catch (error) { if (!error.message.includes('Fixture accessibility read failed')) throw error; failures.push(error.message); }\n  }\n  let coordinateRefused = false;\n  try { await window.click([100, 100], { relative: true }); }\n  catch (error) { if (!error.message.includes('Window has no observation')) throw error; coordinateRefused = true; }\n  if (!coordinateRefused) throw new Error('Coordinate input accepted without observation');\n  const shot = await window.getScreenshot();\n  const coordinateDispatched = (await window.click([100, 100], { relative: true })).dispatched;\n  let elementRefused = false;\n  try { await window.invoke('0'); }\n  catch (error) { if (!error.message.includes('Read getAccessibilityTree')) throw error; elementRefused = true; }\n  if (!elementRefused) throw new Error('Element input accepted without an AX snapshot');\n  inspect({ axFailures: failures.length, screenshotWindow: window.windowId, pngBytes: (await readFile(shot.path)).byteLength, elementRefused, coordinateRefused, coordinateDispatched }, shot);\n} finally { await unlink('fixture-ax-failure'); }",
+      "description": "Capture through the object API despite application and window AX failures"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "listWindows",
+        "params": {
+          "appHandle": "fixture-app"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "x": 100,
+          "y": 100,
+          "relative": true,
+          "mouseButton": "left",
+          "clickCount": 1
+        }
+      },
+      {
+        "method": "screenshot",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "x": 100,
+          "y": 100,
+          "relative": true,
+          "mouseButton": "left",
+          "clickCount": 1
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\n  axFailures: 2,\n  screenshotWindow: '7',\n  pngBytes: 90,\n  elementRefused: true,\n  coordinateRefused: true,\n  coordinateDispatched: true\n}\n"
+      },
+      {
+        "type": "image",
+        "attachment": {
+          "attachmentId": "sha256:999f1d1527ee7e79266f16add5430fff76b1225d742464a5b1ff1f02971bb8ee",
+          "mediaType": "image/png",
+          "width": 1,
+          "height": 1,
+          "bytes": 90
+        }
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-writability",
+    "input": {
+      "code": "const { writeFile, unlink } = await import('node:fs/promises');\nconst { resolve } = await import('node:path');\nconst { pathToFileURL } = await import('node:url');\nconst { connectCua } = await import(pathToFileURL(resolve('cua-bridge.mjs')).href);\nconst cua = connectCua(() => tools.cua);\nconst app = await cua.getApp('test.fixture');\nconst results = [];\nfor (const attribute of ['AXValue', 'AXSelectedTextRange']) {\n  await writeFile('fixture-ax-writability-failure', attribute);\n  try {\n    const tree = await app.getAccessibilityTree();\n    const field = attribute === 'AXValue' ? 'valueWritable' : 'selectionWritable';\n    if (!tree.includes(field + '=unknown') || tree.includes(field + '=true')) throw new Error('Unknown writability was lost');\n    if (!tree.includes('Increment') || !tree.includes('Count:')) throw new Error('Other nodes were lost');\n    let writeRefused = false;\n    try {\n      if (attribute === 'AXValue') await app.setValue('1', 'must not be written');\n      else await app.selectText('1', 'Fixture');\n    } catch (error) {\n      if (!error.message.includes('writability of ' + attribute + ' failed with error -25200')) throw error;\n      writeRefused = true;\n    }\n    if (!writeRefused) throw new Error('Write accepted with unknown writability');\n    results.push({ attribute, unknown: true, otherNodesRetained: true, writeRefused });\n  } finally { await unlink('fixture-ax-writability-failure'); }\n}\ninspect(results);",
+      "description": "Retain AX trees with unknown writability and reject writes"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app"
+        }
+      },
+      {
+        "method": "setValue",
+        "params": {
+          "appHandle": "fixture-app",
+          "snapshotId": "fixture-snapshot-8",
+          "elementId": "1",
+          "value": "must not be written"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app"
+        }
+      },
+      {
+        "method": "selectText",
+        "params": {
+          "appHandle": "fixture-app",
+          "snapshotId": "fixture-snapshot-9",
+          "elementId": "1",
+          "text": "Fixture"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "[\n  {\n    attribute: 'AXValue',\n    unknown: true,\n    otherNodesRetained: true,\n    writeRefused: true\n  },\n  {\n    attribute: 'AXSelectedTextRange',\n    unknown: true,\n    otherNodesRetained: true,\n    writeRefused: true\n  }\n]\n"
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-output-limit",
+    "input": {
+      "code": "const { resolve } = await import('node:path');\nconst { pathToFileURL } = await import('node:url');\nconst { connectCua } = await import(pathToFileURL(resolve('cua-bridge.mjs')).href);\nconst cua = connectCua(() => tools.cua);\nconst app = await cua.getApp('test.fixture');\nconst window = await app.getWindow('7');\nconst tree = await window.getAccessibilityTree();\nif (!tree.includes('Count: 1')) throw new Error('Unexpected initial action count');\nawait window.click('0');\ninspect(await window.getScreenshot());\ninspect('x'.repeat(8192));\nawait window.getAccessibilityTree();\nawait window.click('0');",
+      "description": "Complete planned clicks before and after output truncation"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-10",
+          "elementId": "0"
+        }
+      },
+      {
+        "method": "screenshot",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-11",
+          "elementId": "0"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "image",
+        "attachment": {
+          "attachmentId": "sha256:999f1d1527ee7e79266f16add5430fff76b1225d742464a5b1ff1f02971bb8ee",
+          "mediaType": "image/png",
+          "width": 1,
+          "height": 1,
+          "bytes": 90
+        }
+      },
+      {
+        "type": "text",
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
+        "type": "text",
+        "text": "Program completed. Output was truncated; read current state for missing information without repeating completed actions."
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-observe-after-limit",
+    "input": {
+      "code": "const { resolve } = await import('node:path');\nconst { pathToFileURL } = await import('node:url');\nconst { connectCua } = await import(pathToFileURL(resolve('cua-bridge.mjs')).href);\nconst cua = connectCua(() => tools.cua);\nconst app = await cua.getApp('test.fixture');\nconst tree = await app.getAccessibilityTree();\nif (!tree.includes('Count: 3')) throw new Error('Output overflow changed the action count');\ninspect({ count: 3, repeated: false });",
+      "description": "Verify both planned actions completed without replaying input"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{ count: 3, repeated: false }\n"
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-system-input",
+    "input": {
+      "code": "const { resolve } = await import('node:path');\nconst { pathToFileURL } = await import('node:url');\nconst { connectCua } = await import(pathToFileURL(resolve('cua-bridge.mjs')).href);\nconst cua = connectCua(() => tools.cua);\nconst app = await cua.getApp('test.fixture');\nconst win = await app.getWindow('8');\nawait win.getAccessibilityTree();\nconst clicked = await win.click([100, 100], { relative: true, modifiers: ['shift'], useSystemInput: true });\nconst chord = await app.pressKey('s', ['shift'], { useSystemInput: true });\nawait app.sendKeyEvent('shift', 'down', { useSystemInput: true });\nconst released = await app.sendKeyEvent('shift', 'up', { useSystemInput: true });\ninspect({ systemClick: clicked.dispatched, systemChord: chord.dispatched, systemKeyReleased: released.dispatched });",
+      "description": "Use explicit system clicks and keyboard input"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "8"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "8",
+          "snapshotId": "fixture-snapshot-13",
+          "x": 100,
+          "y": 100,
+          "relative": true,
+          "mouseButton": "left",
+          "modifiers": [
+            "shift"
+          ],
+          "clickCount": 1,
+          "useSystemInput": true
+        }
+      },
+      {
+        "method": "pressKey",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "s",
+          "modifiers": [
+            "shift"
+          ],
+          "useSystemInput": true
+        }
+      },
+      {
+        "method": "sendKeyEvent",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "shift",
+          "direction": "down",
+          "useSystemInput": true
+        }
+      },
+      {
+        "method": "sendKeyEvent",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "shift",
+          "direction": "up",
+          "useSystemInput": true
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{ systemClick: true, systemChord: true, systemKeyReleased: true }\n"
+      }
+    ]
+  },
+  {
+    "id": "cua-ptc-no-system-gap",
+    "input": {
+      "code": "const { writeFile } = await import('node:fs/promises');\nconst app = await tools.cua({ method: 'getApp', params: { selector: 'test.fixture' } });\nawait writeFile('fixture-system-input-busy', '');\ntry { await tools.cua({ method: 'pressKey', params: { appHandle: app.appHandle, key: 's', useSystemInput: true } }); } catch (error) { error.stack = error.toString(); throw error; }",
+      "description": "Try system input while the user continues working"
+    },
+    "actions": [
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "pressKey",
+        "params": {
+          "appHandle": "fixture-app",
+          "key": "s",
+          "useSystemInput": true
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "Error: code run failed (exception): ToolCallError: USER_ACTIVE: Recent user input on this Mac. pressKey was not performed.\nFile sandbox: danger-full-access."
+      }
+    ]
+  }
+]

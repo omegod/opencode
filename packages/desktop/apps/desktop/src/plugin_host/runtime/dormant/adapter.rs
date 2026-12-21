@@ -686,6 +686,8 @@ impl PluginDormancyHost for App {
                 self.plugins.clear_model_badges(id, None);
                 services::shaders::reap_plugin(self, id, None);
                 services::session::owners::reap_plugin(self, id, None);
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                crate::plugin_host::native::computer_use::reap(self, id, None);
                 services::mentions::clear_plugin(self, id);
             }
             A::ForgetActiveOnly(id) => plugins_untracked(self).dormant.active.forget(id),

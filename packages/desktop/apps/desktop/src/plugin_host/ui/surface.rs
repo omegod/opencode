@@ -209,6 +209,10 @@ fn key_fields(kind: &'static str, ev: &KeyEvent) -> Vec<(&'static str, Data)> {
 pub fn node(a: &mut NodeArgs) -> Result<El, String> {
     cx::with_app(|app| {
         let plugin = cx::rendering().ok_or("ui.surface draws only while a plugin renders")?;
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        if let Some(rx) = a.string("src").and_then(|src| src.strip_prefix("cua-preview:")) {
+            return Ok(crate::plugin_host::native::computer_use::draw(app, &plugin, rx).unwrap_or_else(el));
+        }
         let id = match (a.number("image"), a.string("src").map(str::to_owned)) {
             (Some(id), _) => Some(id as u32),
             (None, Some(src)) => Some(load_src(app, &plugin, &src)),

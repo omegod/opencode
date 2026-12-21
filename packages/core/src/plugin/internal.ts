@@ -92,6 +92,8 @@ import { McpEventTools } from "../tool/plugin/mcp-events.js"
 import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
 import { OpenCodeTools } from "../tool/plugin/opencode.js"
 import { QuestionTool } from "../tool/plugin/question.js"
+import { ComputerUseTool } from "../tool/plugin/computer-use.js"
+import { ComputerUseSession } from "../tool/computer-use/session.js"
 import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
@@ -151,6 +153,7 @@ const nodes = [
   BlobStore.node,
   CodeModeAgents.node,
   CodeModeRepl.node,
+  ComputerUseSession.node,
   Provider.node,
   Model.node,
   Command.node,
@@ -256,6 +259,7 @@ const pre = [
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
   QuestionTool.Plugin,
+  ComputerUseTool.Plugin,
   ReadTool.Plugin,
   ArtifactTools.Plugin,
   AutomationTools.Plugin,

@@ -8,6 +8,7 @@ import { Clock, Deferred, Duration, Effect, FileSystem, Queue, Schedule, Schema 
 import { NetAddress } from "effect/net"
 import { TestClock } from "effect/testing"
 import fs from "node:fs/promises"
+import { existsSync } from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -829,6 +830,70 @@ const turn = () => new Promise((resolve) => setImmediate(resolve))
 
 // Only for a registration that does not exist yet: each check fails to open it until it appears. Polling one the
 // service will rename over holds it open, and Windows then refuses the rename with EPERM.
+const cua = path.resolve(import.meta.dir, "../../plugin-computer-use/runtime")
+test.skipIf(process.platform !== "darwin" || process.arch !== "arm64" || !existsSync(path.join(cua, "bin/node")))(
+  "Computer Use requires a desktop attachment over authenticated service HTTP",
+  async () => {
+    await using root = await tmpdir()
+    const directory = await fs.realpath(root.path)
+    const desktop = crypto.randomUUID()
+    const version = "0.0.0-cua.1"
+    const owner = Bun.spawn([
+      process.execPath, "run", "--cwd", path.resolve(import.meta.dir, ".."), "--define=OPENCODE_VERSION=process.env.OPENCODE_VERSION",
+      "src/index.ts", "serve", "--service", "--hostname", "127.0.0.1", "--port", "0",
+    ], {
+      env: isolatedEnv(directory, {
+        OPENCODE_VERSION: version, OPENCODE_CUA_RUNTIME: cua, OPENCODE_CUA_DESKTOP: desktop,
+        OPENCODE_CLIENT: "desktop", OPENCODE_FLAGS: "computer_use",
+      }),
+      stderr: "pipe", stdout: "pipe",
+    })
+    try {
+      if (!(await listening(owner.stdout))) throw new Error(await new Response(owner.stderr).text())
+      const info = await waitForInfo(path.join(directory, "state", "opencode", "service-local.json"))
+      expect(info.version).toBe(version)
+      const post = async (path: string, input: object, trusted = false) => {
+        const url = new URL(path, info.url)
+        if (path.startsWith("/api/rpc/")) url.searchParams.set("location[directory]", directory)
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json", authorization: `Basic ${btoa(`opencode:${info.password}`)}`,
+            ...(trusted ? { "x-rune-cua-desktop": desktop } : {}),
+          },
+          body: JSON.stringify(input),
+        })
+        return response.json()
+      }
+      const session = await post("/api/session", { location: { directory } })
+      expect(session.data.id).toBeString()
+      const target = { sessionID: session.data.id, connectionID: crypto.randomUUID() }
+      const rpc = (method: string, args = {}, trusted = true) =>
+        post(`/api/rpc/experimental.computer-use/${method}`, { input: { ...target, ...args } }, trusted)
+      const prefs = { systemInput: false, animations: false, locale: "zh" }
+      const deadline = Date.now() + 8_000
+      while (true) {
+        const result = await rpc("connect", prefs, false)
+        if (result.type === "rpc.unavailable" && Date.now() < deadline) {
+          await turn()
+          continue
+        }
+        expect(result).toMatchObject({ type: "unavailable" })
+        break
+      }
+      expect(await rpc("connect", prefs)).toMatchObject({ output: { accessibility: expect.any(Boolean) } })
+      expect(await rpc("renew", {}, false)).toEqual({ output: null })
+      expect(await rpc("renew")).toEqual({ output: { requests: [], apps: [], previews: [] } })
+      expect(await rpc("settings", { method: "status" })).toMatchObject({ output: { allowedApps: [], blockedApps: [] } })
+      await rpc("disconnect")
+      expect(await rpc("renew")).toEqual({ output: null })
+    } finally {
+      owner.kill("SIGTERM")
+      await owner.exited
+    }
+  },
+)
+
 async function waitForInfo(file: string) {
   while (true) {
     const value = await Bun.file(file)

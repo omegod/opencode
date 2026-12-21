@@ -72,6 +72,8 @@ export type Editor = {
 }
 
 export interface Interface extends State.Transformable<Editor> {
+  /** Screen coordinates must refer to the pixels that survive tool normalization. */
+  readonly limits: () => Readonly<Limits>
   readonly normalize: (
     resource: string,
     content: FileSystem.Content & { readonly encoding: "base64" },
@@ -166,7 +168,7 @@ const layer = (resizer?: Resizer) =>
           if (encodedBytes > limits.maxBase64Bytes) return yield* sizeError(resource, encodedBytes, limits)
           return { ...content, content: bytesToBase64(result.bytes), encoding: "base64" as const, mime }
         })
-        return Service.of({ transform: state.transform, reload: state.reload, normalize })
+        return Service.of({ transform: state.transform, reload: state.reload, limits: state.get, normalize })
       }
       const loadAdapter = yield* Effect.cached(
         Effect.tryPromise({
@@ -181,7 +183,7 @@ const layer = (resizer?: Resizer) =>
         const normalize = yield* loadAdapter
         return yield* normalize(resource, content, state.get())
       })
-      return Service.of({ transform: state.transform, reload: state.reload, normalize })
+      return Service.of({ transform: state.transform, reload: state.reload, limits: state.get, normalize })
     }),
   )
 

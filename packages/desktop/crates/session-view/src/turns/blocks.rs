@@ -379,10 +379,13 @@ pub fn calls<S: TimelineHost>(
         &inner::CallsHooks {
             files: &|| file_runs(s, p, cx, steps, output_after),
             reads: &|calls| crate::tools::cached_reads(s, p, cx, calls, 0.0),
-            gallery: &|id, k, files| {
+            gallery: &|call, k, files| {
+                if call.name == "cua_run_code" && !crate::tools::Display::of(s, cx, call, true).mounted() {
+                    return None;
+                }
                 if s.transcript_media() {
                     let named = if inner::needs_reply_dedupe(s.knobs()) {
-                        s.with_transcript(session, |t| inner::find_turn_media_for_tool(t, id))
+                        s.with_transcript(session, |t| inner::find_turn_media_for_tool(t, call.id))
                             .flatten()
                             .unwrap_or_default()
                     } else {

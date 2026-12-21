@@ -14,6 +14,8 @@
 #![deny(unsafe_code)]
 
 mod cli;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) mod computer_use;
 pub mod host;
 mod probe;
 mod process;
@@ -231,6 +233,8 @@ pub fn login_env() -> Option<BTreeMap<String, String>> {
 /// Bundled CLI version required before adopting `service.json` ahead of [`connection`].
 pub(crate) fn bundled_probe_version() -> Option<String> {
     let (reuse, isolated) = server_flags();
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if isolated && computer_use::enabled() { return std::env::var("OPENCODE_VERSION").ok(); }
     if reuse || isolated { None } else { cli::bundled_probe_version() }
 }
 
@@ -409,6 +413,8 @@ pub fn dispose() {
 /// `opencode#66499`). Never stops a reused development server.
 pub fn shutdown_on_quit(stop_service: bool) {
     dispose();
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let stop_service = stop_service || (server_flags().1 && computer_use::enabled());
     if !stop_service || !managed() {
         return;
     }
@@ -688,7 +694,7 @@ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, 
         }
         return service::state_dir_with(var).map(|d| d.join("opencode").join("service.json"));
     }
-    let state = if isolated { host::data_dir()? } else { service::state_dir_with(var)? };
+    let state = if isolated { shell_env::isolated_dir()? } else { service::state_dir_with(var)? };
     let name = opencode_kit::local_service::registration_filename(var);
     Some(state.join("opencode").join(name))
 }
@@ -732,14 +738,16 @@ fn ensure_service(mode: ConnectMode, policy: VersionPolicy, disposed: &AtomicBoo
     command.push("serve".into());
     command.push("--service".into());
     if isolated {
-        // 0x0c0c = 3084 (background-service.ts:67): fixed port prevents two isolated servers
-        // from booting against the same database.
-        command.push("--hostname".into());
-        command.push("0.0.0.0".into());
-        command.push("--port".into());
-        command.push(0x0c0c_u16.to_string());
+        // A fixed port per isolated database prevents two writers (background-service.ts:67).
+        let cua = env.contains_key("OPENCODE_CUA_RUNTIME");
+        let (host, port) = if cua { ("127.0.0.1", "3094") } else { ("0.0.0.0", "3084") };
+        command.extend(["--hostname", host, "--port", port].map(String::from));
     }
 
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if isolated && let Some(key) = computer_use::key() {
+        env.insert("OPENCODE_CUA_DESKTOP".into(), key.to_owned());
+    }
     let run = |req_version: Option<&str>| {
         service::ensure(
             &service::EnsureOptions {

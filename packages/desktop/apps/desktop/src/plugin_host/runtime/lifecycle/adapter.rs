@@ -551,6 +551,8 @@ impl PluginLifecycleVmHost for App {
                 native::embeds::reap_plugin(self, id, keep_vm);
                 aux_windows::reap_plugin(self, id, keep_vm);
                 services::composer_state::reap_plugin(self, id, keep_vm);
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                native::computer_use::reap(self, id, keep_vm);
                 native::custom_diff::reap_plugin(self, id, keep_vm);
                 services::session::owners::reap_plugin(self, id, keep_vm);
                 services::mentions::clear_plugin(self, id);

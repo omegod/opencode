@@ -1,0 +1,98 @@
+[
+  {
+    "id": "cua_first",
+    "input": {
+      "code": "globalThis.visits = 1; var app = await cua.getApp(\"test.fixture\"); var win = await app.getWindow('7'); await win.getAccessibilityTree(); await win.click(\"0\"); var screenshot = await win.getScreenshot(); inspect(JSON.stringify({ visits, bindings: Object.keys(tools), app: app.appHandle, window: win.windowId })); inspect(screenshot)",
+      "description": "Select and capture the fixture window"
+    },
+    "actions": [
+      {
+        "method": "getCapabilities",
+        "params": {}
+      },
+      {
+        "method": "getApp",
+        "params": {
+          "selector": "test.fixture"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-1",
+          "elementId": "0"
+        }
+      },
+      {
+        "method": "screenshot",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\"visits\":1,\"bindings\":[\"cua\"],\"app\":\"fixture-app\",\"window\":\"7\"}\n"
+      },
+      {
+        "type": "image",
+        "attachment": {
+          "attachmentId": "sha256:999f1d1527ee7e79266f16add5430fff76b1225d742464a5b1ff1f02971bb8ee",
+          "mediaType": "image/png",
+          "width": 1,
+          "height": 1,
+          "bytes": 90
+        }
+      }
+    ]
+  },
+  {
+    "id": "cua_reuse",
+    "input": {
+      "code": "globalThis.visits++; await win.getAccessibilityTree(); await win.click(\"0\"); inspect(JSON.stringify({ visits, app: app.appHandle, window: win.windowId, tree: await win.getAccessibilityTree(), bindings: Object.keys(tools) }))",
+      "description": "Reuse the retained application and window"
+    },
+    "actions": [
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      },
+      {
+        "method": "click",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7",
+          "snapshotId": "fixture-snapshot-2",
+          "elementId": "0"
+        }
+      },
+      {
+        "method": "getState",
+        "params": {
+          "appHandle": "fixture-app",
+          "windowId": "7"
+        }
+      }
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "{\"visits\":2,\"app\":\"fixture-app\",\"window\":\"7\",\"tree\":\"- [0] AXButton \\\"Increment\\\"\\n- AXStaticText \\\"Count: 2\\\"\",\"bindings\":[\"cua\"]}\n"
+      }
+    ]
+  }
+]

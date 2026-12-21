@@ -61,8 +61,11 @@ pub struct ToolRef<'a> {
 
 impl<'a> ToolRef<'a> {
     #[inline]
-    pub fn summary(&self) -> &'a ToolSummary {
-        self.payload.summary()
+    pub fn summary(&self) -> &'a ToolSummary { self.payload.summary() }
+
+    /// Repeated Computer Use screenshots fold away with the program that captured them.
+    pub(crate) fn has_standalone_gallery(&self) -> bool {
+        !self.files.is_empty() && self.name != "cua_run_code"
     }
 }
 
@@ -264,12 +267,11 @@ impl<'a, 'd> GroupAccum<'a, 'd> {
     }
 
     /// Places one direct or flattened tool step according to `self.detail` (`turnRows`, `opencode#67341`).
-    fn place_tool(&mut self, (mi, pi): (usize, usize), step: Step<'a>, loc_kind: LocKind, group_id: Option<&str>) {
+    fn place_tool(&mut self, loc: Loc, step: Step<'a>, group_id: Option<&str>) {
         let Some(t) = step.tool_ref() else { return };
         let sum = t.summary();
         let rule = rules::rule_summary(t.name, sum);
         if rule.hidden { return; }
-        let loc = Loc { entry: mi as u32, part: pi as u32, kind: loc_kind };
         let id = if t.id.is_empty() { fallback_step_id(self.scope, loc) } else { t.id.to_owned() };
         let failed = rules::failed_summary(t.name, t.status, sum);
         // Claimed results replace standalone notices, even when the Tools group is hidden.
@@ -289,7 +291,7 @@ impl<'a, 'd> GroupAccum<'a, 'd> {
         }
         match placement {
             Placement::Hidden => {}
-            Placement::Grouped if rule.layout != rules::Layout::Event || !failed => {
+            Placement::Grouped if !rule.alone && (rule.layout != rules::Layout::Event || !failed) => {
                 self.push_grouped(|| format!("c-{}", group_id.unwrap_or(&id)), step, loc);
             }
             _ if rule.layout == rules::Layout::Event => {
@@ -562,6 +564,7 @@ pub(crate) fn fold_turn<'a>(
                 }
                 Part::Tool(t) => {
                     let (id, name, status, files, payload) = (&*t.id, t.name.as_str(), &t.status, t.files(), &t.payload);
+                    let at = Loc { entry: mi as u32, part: pi as u32, kind: LocKind::Direct };
                     if name == "execute" && let Some(flat_parts) = codemode::shared_execute_parts(id, status, payload, files, script_diffs, execute_block) {
                         ends_on_thought = false;
                         for p in flat_parts.iter() {
@@ -569,7 +572,7 @@ pub(crate) fn fold_turn<'a>(
                                 .map_or(LocKind::FlattenedError, LocKind::FlattenedCall);
                             // A leading report inherits the first call's running disclosure key.
                             let seed = flat_parts.get(1).filter(|_| loc_kind == LocKind::FlattenedError).map(|call| call.id.as_str());
-                            acc.place_tool((mi, pi), Step::Synthetic(p.clone()), loc_kind, seed);
+                            acc.place_tool(Loc { kind: loc_kind, ..at }, Step::Synthetic(p.clone()), seed);
                         }
                         if script_diffs { acc.place_changes((mi, pi), (&a.id, id, name, status, payload)); }
                         continue;
@@ -582,26 +585,21 @@ pub(crate) fn fold_turn<'a>(
                         if acc.key.is_none() && name != "wait" && !rule.alone && rule.category != Category::Subagents
                             && detail.placement(rule.category) == Placement::Grouped
                         {
-                            let loc = Loc { entry: mi as u32, part: pi as u32, kind: LocKind::Direct };
-                            let stem = if id.is_empty() { fallback_step_id(scope, loc) } else { id.to_owned() };
+                            let stem = if id.is_empty() { fallback_step_id(scope, at) } else { id.to_owned() };
                             acc.key = Some(format!("c-{stem}"));
                         }
                         if script_diffs { acc.place_changes((mi, pi), (&a.id, id, name, status, payload)); }
                         continue;
                     }
                     ends_on_thought = false;
-                    if rule.alone {
-                        let loc = Loc { entry: mi as u32, part: pi as u32, kind: LocKind::Direct };
-                        if rule.name == "request_secret" {
-                            acc.flush();
-                            acc.out.push(Block::Secret { id, status, payload, at: loc });
-                        } else if !matches!(status, ToolStatus::Pending | ToolStatus::Running) {
-                            acc.flush();
-                            acc.out.push(Block::Question { id, status, payload, at: loc });
-                        }
+                    if matches!(rule.name, "question" | "request_secret") {
+                        if rule.name == "question" && matches!(status, ToolStatus::Pending | ToolStatus::Running) { continue; }
+                        acc.flush();
+                        acc.out.push(if rule.name == "question" { Block::Question { id, status, payload, at } }
+                            else { Block::Secret { id, status, payload, at } });
                         continue;
                     }
-                    acc.place_tool((mi, pi), Step::Tool { id, name, status, files, payload }, LocKind::Direct, None);
+                    acc.place_tool(at, Step::Tool { id, name, status, files, payload }, None);
                     if script_diffs { acc.place_changes((mi, pi), (&a.id, id, name, status, payload)); }
                 }
             }
@@ -741,6 +739,7 @@ pub fn tool_title(name: &str) -> &str {
         "shell" | "bash" => t!("ui.tool.shell"),
         "execute" => t!("ui.tool.execute"),
         "wait" => t!("rune.session.jobResult"),
+        "cua_run_code" => t!("rune.session.computerUse"),
         "edit" => t!("ui.messagePart.title.edit"),
         "write" => t!("ui.messagePart.title.write"),
         "patch" | "apply_patch" => t!("ui.tool.patch"),

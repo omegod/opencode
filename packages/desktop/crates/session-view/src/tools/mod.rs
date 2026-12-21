@@ -6,6 +6,7 @@
 //! [`memo`] rebuilds only when the call, its open parts or its appearance changes.
 
 mod chrome;
+mod computer_use;
 pub use chrome::files_count;
 pub(crate) use chrome::{byte_lru_cache, byte_lru_cache_bytes, byte_lru_rest_trim, fifo_cache};
 pub mod codemode;
@@ -162,6 +163,7 @@ impl<'a> Call<'a> {
     // Interrupted calls keep their own row (opencode#68000).
     fn shows_error_card(&self) -> bool {
         *self.status == ToolStatus::Error
+            && self.name != "cua_run_code"
             && (self.name != "execute" || self.is_script_error())
             && !self.is_stopped()
     }
@@ -292,7 +294,7 @@ pub fn shows_body_with<S: TimelineHost>(s: &S, cx: Ctx, c: &Call, after_changes:
             .map_or(default, crate::disclosure::Disclosure::is_open);
     }
     match c.name {
-        "wait" => Display::of(s, cx, c, true).open(),
+        "wait" | "cua_run_code" => Display::of(s, cx, c, true).open(),
         "shell" if is_shell_msg => {
             trigger_inner::shell_message_failed(c)
                 || console::current_output_len(s, c) > log::INLINE
@@ -357,6 +359,7 @@ pub(crate) fn view_in<S: TimelineHost>(
         }
         match c.name {
             "wait" => console::job_result(s, p, cx, c),
+            "cua_run_code" => computer_use::view(s, p, cx, c),
             "shell" if is_shell_msg => shell_message(s, p, cx, c),
             "shell" | "bash" => console::shell(s, p, cx, c),
             // Under `full_codemode`, keep scripts as one flat Execute block (`tool-display.tsx:84,102`,
