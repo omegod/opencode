@@ -10,10 +10,17 @@ use crate::images::{Fetched, Strip, identity, opens};
 use crate::palette::Pal;
 use crate::user_parts::{CARD_SUBTITLE, CARD_TITLE};
 
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+#[path = "split_bridge.rs"]
+#[doc(hidden)]
+pub mod split_bridge;
+
 /// Image and loading footprint (OpenCode 26f2522e60, `packages/app/src/composer/editor/editor.tsx`).
 const THUMB: (f32, f32) = (78.0, 52.0);
 
 mod ops {
+    use std::sync::Arc;
+
     use opencode_kit::model::Attachment;
     use opencode_kit::prompt::PathAttachment;
     use rune::{El, Image};
@@ -32,7 +39,6 @@ mod ops {
 
     pub(super) trait ChipsOps: 'static {
         fn quote_chips(&self, p: &Pal) -> Vec<El>;
-        fn secret_chips(&self, p: &Pal) -> Vec<El>;
         fn attachments(&self) -> &[Attachment];
         fn path_attachments(&self) -> &[PathAttachment];
         fn uploading(&self) -> Vec<(String, String, u32)>;
@@ -44,7 +50,7 @@ mod ops {
         fn media_store(&self) -> &MediaStore;
         fn smooth_timeline(&self) -> bool;
         fn reduced_motion(&self) -> bool;
-        fn with_alt_mention(&self, target: El, alt_held: bool, att_key: &str) -> El;
+        fn with_alt_mention(&self, target: El, alt_held: bool, att_key: &str, retain: Option<Arc<()>>) -> El;
         fn open_image(&self, thumb: El, held: El, strip: Strip, img: Image) -> El;
         fn remove_btn(&self, p: &Pal, name: &str, w: f32, kind: RemoveKind) -> El;
     }
@@ -53,7 +59,6 @@ mod ops {
 
     impl<S: ComposerHost> ChipsOps for S {
         fn quote_chips(&self, p: &Pal) -> Vec<El> { <S as ComposerHost>::composer_quote_chips(self, p) }
-        fn secret_chips(&self, p: &Pal) -> Vec<El> { <S as ComposerHost>::composer_secret_chips(self, p) }
         fn attachments(&self) -> &[Attachment] { <S as ComposerHost>::composer_attachments(self) }
         fn path_attachments(&self) -> &[PathAttachment] { <S as ComposerHost>::composer_path_attachments(self) }
         fn uploading(&self) -> Vec<(String, String, u32)> { <S as ComposerHost>::composer_uploading(self) }
@@ -65,7 +70,7 @@ mod ops {
         fn media_store(&self) -> &MediaStore { <S as TimelineHost>::media_store(self) }
         fn smooth_timeline(&self) -> bool { <S as TimelineHost>::smooth_timeline(self) }
         fn reduced_motion(&self) -> bool { <S as TimelineHost>::reduced_motion(self) }
-        fn with_alt_mention(&self, target: El, alt_held: bool, att_key: &str) -> El { with_alt_mention::<S>(target, alt_held, att_key) }
+        fn with_alt_mention(&self, target: El, alt_held: bool, att_key: &str, retain: Option<Arc<()>>) -> El { with_alt_mention::<S>(target, alt_held, att_key, retain) }
         fn open_image(&self, thumb: El, held: El, strip: Strip, img: Image) -> El { opens(self, thumb, held, strip, img, None) }
         fn remove_btn(&self, p: &Pal, name: &str, w: f32, kind: RemoveKind) -> El {
             remove_button(p, name, w, move |s: &mut S| match &kind {
@@ -80,20 +85,39 @@ mod ops {
 /// Renders the composer's attachment chips: quote cards, image thumbnails, `160px` file
 /// cards, and in-progress uploads, each with a round hover remove button.
 #[inline]
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
+    split_bridge::chips(s, p)
+}
+
+/// Renders the composer's attachment chips: quote cards, image thumbnails, `160px` file
+/// cards, and in-progress uploads, each with a round hover remove button.
+#[inline]
+#[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
 pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
     chips_inner(s, p)
+}
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+#[inline(never)]
+fn chips_impl<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
+    chips_inner(s, p)
+}
+
+#[inline]
+fn reset_fades() {
+    FADE_LEFT.with(|o| o.set(0.0));
+    FADE_RIGHT.with(|o| o.set(0.0));
 }
 
 #[inline(never)]
 fn chips_inner(s: &dyn ops::ChipsOps, p: &Pal) -> Option<El> {
     let quotes = s.quote_chips(p);
-    let secrets = s.secret_chips(p);
     let files = s.attachments();
     let paths = s.path_attachments();
     let uploading = s.uploading();
-    if quotes.is_empty() && secrets.is_empty() && files.is_empty() && paths.is_empty() && uploading.is_empty() {
-        FADE_LEFT.with(|o| o.set(0.0));
-        FADE_RIGHT.with(|o| o.set(0.0));
+    if quotes.is_empty() && files.is_empty() && paths.is_empty() && uploading.is_empty() {
+        reset_fades();
         return None;
     }
     let active_att = s.active_attachment();
@@ -128,7 +152,7 @@ fn chips_inner(s: &dyn ops::ChipsOps, p: &Pal) -> Option<El> {
                     thumb = thumb.child(el().key("thumb-ring").absolute(0.0, 0.0).size(THUMB.0, THUMB.1).radius(6.0).box_shadow(Pal::ring_in(p.border)).inert().a11y_hidden());
                 }
                 let inner = if alt_held {
-                    s.with_alt_mention(thumb, true, &att_key)
+                    s.with_alt_mention(thumb, true, &att_key, store.retain_pin(f))
                 } else {
                     let held = el().key("held").size(THUMB.0, THUMB.1);
                     s.open_image(thumb, held, Strip::new(format!("composer:{id}"), std::sync::Arc::from([f.clone()]), 0), img)
@@ -139,7 +163,7 @@ fn chips_inner(s: &dyn ops::ChipsOps, p: &Pal) -> Option<El> {
             _ => {
                 let face = card(p, &f.name, type_label(&f.name)).help(f.name.clone()).help_above();
                 let face = if f.is_image() { face } else { queue_card(face, &att_key) };
-                (160.0, s.with_alt_mention(face, alt_held, &att_key))
+                (160.0, s.with_alt_mention(face, alt_held, &att_key, None))
             }
         };
         let remove = s.remove_btn(p, &f.name, w, ops::RemoveKind::Attachment(id.clone()));
@@ -150,7 +174,7 @@ fn chips_inner(s: &dyn ops::ChipsOps, p: &Pal) -> Option<El> {
         let active = active_att.as_deref() == Some(att_key.as_str());
         let remove = s.remove_btn(p, &f.name, 160.0, ops::RemoveKind::Path(f.path.clone()));
         // Official wraps composer file cards in `<Tooltip value={file.path} placement="top">` (`editor.tsx:848`).
-        let body = s.with_alt_mention(queue_card(path_card(p, f), &att_key).help(f.path.clone()).help_above(), alt_held, &att_key);
+        let body = s.with_alt_mention(queue_card(path_card(p, f), &att_key).help(f.path.clone()).help_above(), alt_held, &att_key, None);
         r = r.child(attachment_chip(format!("path-{}", f.path), active, active_att.is_some() && !active, chip_fade, focus_ring, body, remove));
     }
     // An upload's card and its cancel (`editor.tsx:880-899`).
@@ -164,7 +188,6 @@ fn chips_inner(s: &dyn ops::ChipsOps, p: &Pal) -> Option<El> {
         };
         r = r.child(with_prefixed_key("uploading-", &id, |k| el().key(k)).hover_group_focus().child(upload_card(p, &name, percent)).child(cancel));
     }
-    r = r.children(secrets);
     // One row that scrolls sideways with no bar (`editor.tsx:758-910`), and a 24 pt bg-base
     // fade on each side that shows while chips hide under it (`attachments.css`).
     let fade = |key: &str, side: &'static std::thread::LocalKey<Live<f32>>, angle: f32| {
@@ -253,12 +276,13 @@ fn thumb_flight(att_epoch: u64, id: &str) -> El {
         .matched_motion(opencode_ui::roll::SLIDE)
 }
 
-fn with_alt_mention<S: ComposerHost>(el: El, alt_held: bool, att_key: &str) -> El {
+fn with_alt_mention<S: ComposerHost>(el: El, alt_held: bool, att_key: &str, retain: Option<std::sync::Arc<()>>) -> El {
     if !alt_held {
         return el;
     }
     let mk = att_key.to_owned();
     el.preserve_focus_on_press(true).on_press(move |s: &mut S, tx: &mut Tx| {
+        let _ = &retain;
         s.composer_mention_attachment(&mk, tx);
     })
 }
@@ -310,17 +334,6 @@ fn card_icon_subtitle(p: &Pal, glyph: &'static rune::Icon, label: String) -> El 
 /// folder glyph beside the localized `Folder` subtitle; files use [`card`] with [`type_label`].
 pub fn path_card(p: &Pal, r: &opencode_kit::prompt::PathAttachment) -> El {
     card_frame(p, p.hover, &r.name, path_subtitle(p, &r.name, r.mime == opencode_kit::prompt::DIRECTORY_MIME))
-}
-
-/// Card for an attached write-only environment secret (`editor.tsx:957-983`, `message-content.tsx:539-548`).
-/// `base_surface` uses the composer's `surface="base"` fill; timeline cards use `p.hover`.
-pub fn secret_card(p: &Pal, name: &str, scope: opencode_kit::model::EnvSecretScope, base_surface: bool) -> El {
-    let label = match scope {
-        opencode_kit::model::EnvSecretScope::Project => opencode_i18n::t!("ui.secret.card.project"),
-        opencode_kit::model::EnvSecretScope::Global => opencode_i18n::t!("ui.secret.card.global"),
-    };
-    let fill = if base_surface && !p.dark { p.bg_base } else { p.hover };
-    card_frame(p, fill, name, card_icon_subtitle(p, &ic::LOCK, label.to_owned()))
 }
 
 /// `AttachmentCard` (`attachment-card.css`): 160 wide, 8 in, its title over its subtitle 6
@@ -411,16 +424,146 @@ pub fn context_card(p: &Pal, title: &str, icon: El, label: String) -> El {
 pub fn type_label(name: &str) -> String {
     let base = opencode_kit::path::basename(name);
     let ext = match base.rfind('.') {
-        Some(i) if i > 0 => base[i + 1..].to_ascii_lowercase(),
+        Some(i) if i > 0 => &base[i + 1..],
         _ => return opencode_i18n::t!("ui.common.file").into(),
     };
-    if ext == "pdf" {
+    if ext.eq_ignore_ascii_case("pdf") {
         return "PDF".into();
     }
-    LANGUAGES.iter().find(|(_, exts)| exts.contains(&ext.as_str())).map_or_else(|| ext.to_uppercase(), |(lang, _)| (*lang).to_owned())
+    lookup_language(ext).map_or_else(|| ext.to_uppercase(), str::to_owned)
 }
 
-const LANGUAGES: &[(&str, &[&str])] = &[
+fn lookup_language(ext: &str) -> Option<&'static str> {
+    let bytes = ext.as_bytes();
+    if bytes.is_empty() || bytes.len() > MAX_EXT_LEN || !bytes.is_ascii() { return None; }
+    let mut buf = [0u8; MAX_EXT_LEN];
+    for (dst, &b) in buf.iter_mut().zip(bytes) { *dst = b.to_ascii_lowercase(); }
+    let key = &buf[..bytes.len()];
+    let (mut lo, mut hi) = (0usize, EXT_COUNT);
+    while lo < hi {
+        let mid = usize::midpoint(lo, hi);
+        let entry = &LANGUAGES.pool[LANGUAGES.ext_off[mid] as usize..LANGUAGES.ext_off[mid + 1] as usize];
+        match entry.cmp(key) {
+            core::cmp::Ordering::Less => lo = mid + 1,
+            core::cmp::Ordering::Greater => hi = mid,
+            core::cmp::Ordering::Equal => {
+                let lang = LANGUAGES.ext_lang[mid] as usize;
+                let name = &LANGUAGES.pool[LANGUAGES.lang_off[lang] as usize..LANGUAGES.lang_off[lang + 1] as usize];
+                let Ok(s) = core::str::from_utf8(name) else { unreachable!("ASCII") };
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+struct PackedLanguages {
+    lang_off: [u16; LANG_COUNT + 1],
+    ext_off: [u16; EXT_COUNT + 1],
+    ext_lang: [u8; EXT_COUNT],
+    pool: [u8; POOL_LEN],
+}
+
+const fn raw_dims() -> (usize, usize, usize) {
+    let (mut exts_n, mut bytes, mut max_ext, mut i) = (0usize, 0usize, 0usize, 0usize);
+    while i < LANG_COUNT {
+        let (lang, exts) = RAW_LANGUAGES[i];
+        bytes += lang.len();
+        exts_n += exts.len();
+        let mut j = 0usize;
+        while j < exts.len() {
+            let len = exts[j].len();
+            bytes += len;
+            if len > max_ext { max_ext = len; }
+            j += 1;
+        }
+        i += 1;
+    }
+    (exts_n, bytes, max_ext)
+}
+
+const fn bytes_lt(a: &[u8], b: &[u8]) -> bool {
+    let len = if a.len() < b.len() { a.len() } else { b.len() };
+    let mut i = 0usize;
+    while i < len {
+        if a[i] != b[i] { return a[i] < b[i]; }
+        i += 1;
+    }
+    a.len() < b.len()
+}
+
+const fn append_bytes(pool: &mut [u8; POOL_LEN], mut pos: usize, src: &[u8]) -> usize {
+    let mut i = 0usize;
+    while i < src.len() {
+        assert!(src[i].is_ascii(), "packed language pool must be ASCII");
+        pool[pos] = src[i];
+        pos += 1;
+        i += 1;
+    }
+    pos
+}
+
+const fn pack_languages() -> PackedLanguages {
+    let mut out = PackedLanguages {
+        lang_off: [0; LANG_COUNT + 1],
+        ext_off: [0; EXT_COUNT + 1],
+        ext_lang: [0; EXT_COUNT],
+        pool: [0; POOL_LEN],
+    };
+    let mut pairs = [("", 0u8); EXT_COUNT];
+    let (mut pos, mut count, mut i) = (0usize, 0usize, 0usize);
+    while i < LANG_COUNT {
+        let (lang, exts) = RAW_LANGUAGES[i];
+        assert!(!lang.is_empty(), "language name must be non-empty");
+        assert!(i <= u8::MAX as usize && pos <= u16::MAX as usize, "language table index overflow");
+        out.lang_off[i] = pos as u16;
+        pos = append_bytes(&mut out.pool, pos, lang.as_bytes());
+        let mut j = 0usize;
+        while j < exts.len() {
+            let ext = exts[j];
+            let bytes = ext.as_bytes();
+            assert!(!bytes.is_empty(), "extension must be non-empty");
+            let mut k = 0usize;
+            while k < bytes.len() {
+                assert!(!bytes[k].is_ascii_uppercase(), "extension must be lowercase ASCII");
+                k += 1;
+            }
+            let mut m = count;
+            while m > 0 && bytes_lt(bytes, pairs[m - 1].0.as_bytes()) {
+                pairs[m] = pairs[m - 1];
+                m -= 1;
+            }
+            assert!(m == 0 || bytes_lt(pairs[m - 1].0.as_bytes(), bytes), "duplicate extension");
+            pairs[m] = (ext, i as u8);
+            count += 1;
+            j += 1;
+        }
+        i += 1;
+    }
+    assert!(pos <= u16::MAX as usize && count == EXT_COUNT, "packed language table mismatch");
+    out.lang_off[LANG_COUNT] = pos as u16;
+    let mut p = 0usize;
+    while p < EXT_COUNT {
+        assert!(pos <= u16::MAX as usize, "packed pool offset overflows u16");
+        out.ext_off[p] = pos as u16;
+        out.ext_lang[p] = pairs[p].1;
+        pos = append_bytes(&mut out.pool, pos, pairs[p].0.as_bytes());
+        p += 1;
+    }
+    assert!(pos <= u16::MAX as usize && pos == POOL_LEN, "packed pool length mismatch");
+    out.ext_off[EXT_COUNT] = pos as u16;
+    out
+}
+
+const LANG_COUNT: usize = RAW_LANGUAGES.len();
+const RAW_DIMS: (usize, usize, usize) = raw_dims();
+const EXT_COUNT: usize = RAW_DIMS.0;
+const POOL_LEN: usize = RAW_DIMS.1;
+const MAX_EXT_LEN: usize = RAW_DIMS.2;
+/// Relocation-free `.rodata` pool packed at compile time from [`RAW_LANGUAGES`].
+static LANGUAGES: PackedLanguages = pack_languages();
+
+const RAW_LANGUAGES: &[(&str, &[&str])] = &[
     ("Assembly", &["asm", "s"]),
     ("Astro", &["astro"]),
     ("Batch File", &["bat", "cmd"]),

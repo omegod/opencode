@@ -109,6 +109,7 @@ pub const PREFERENCES: &[PreferenceRow] = &[
             crate::change_settings(host, |x| x.group_tabs_by_project = Some(on));
             host.sync_tab_layout(tx);
         }).keywords("group tabs by project sidebar"),
+    exp_switch("settings-unified-search", "unified-search-switch", key!("rune.settings.experimental.row.unifiedSearch.title"), key!("rune.settings.experimental.row.unifiedSearch.description"), Settings::unified_search, |x, on| x.unified_search = Some(on), "unified search palette sessions projects commands archived tabs filter"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
 ];

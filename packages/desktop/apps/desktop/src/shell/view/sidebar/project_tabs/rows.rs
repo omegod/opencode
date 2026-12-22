@@ -175,10 +175,10 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
             None => s.close_tab(&close, tx),
         },
     ));
-    let status = pin
-        .as_ref()
-        .and_then(|r| pins::status_of(s, r))
-        .or_else(|| tab.and_then(|t| s.tab_status_of(t)));
+    let status = match &pin {
+        Some(r) => pins::status_of_tab(s, r, tab, None),
+        None => tab.and_then(|t| s.tab_status_of(t)),
+    };
     let rest = match status {
         Some(crate::TabStatus::Unread) => Some(status_dot(p, Dot::Unread, 6.0)),
         Some(crate::TabStatus::Attention) => Some(status_dot(p, Dot::Attention, 6.0)),

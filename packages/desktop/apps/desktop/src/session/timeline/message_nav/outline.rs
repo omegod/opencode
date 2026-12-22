@@ -1,4 +1,5 @@
-use super::{Cursor, MessageNavHost, jump, jump_to, prompt_ids};
+use opencode_feature_history::message_nav::{Cursor, MessageNavHost, Seek, jump, prompt_ids, reading_prompt};
+use crate::message_nav::jump_to;
 use crate::{App, Source};
 use opencode_kernel::{AppEnv, Slot};
 use opencode_kit::{model::{Message, Part, Transcript}, servers::ServerKey};
@@ -145,7 +146,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
         tx.element_at_in(format!("scroll-{sid}"), x + w * 0.5, y + 100.0, move |s: &mut App, picked, tx| {
             let data = s.kernel.slots.untracked(&SLOT);
             if data.session != session || data.offset.get() != offset { return; }
-            if let Some(id) = picked.and_then(|node| super::reading_prompt(s, &session, node.path()))
+            if let Some(id) = picked.and_then(|node| reading_prompt(s, &session, node.path()))
                 && data.reading.as_ref() != Some(&id) {
                 if matches!(data.interaction, Interaction::Idle) { tx.keep_on_screen(format!("outline-{id}")); }
                 s.kernel.slots.get_mut(&SLOT).reading = Some(id);
@@ -283,7 +284,7 @@ pub(crate) fn view(s: &App, p: &Pal, sid: &str, width: f32) -> Option<El> {
     let end = s.timeline_at_end(sid);
     let running = s.family_busy(sid);
     let reading = match &nav.cursor {
-        Cursor::Selected { prompt, seek, .. } if !matches!(seek, super::Seek::Stale) => Some(prompt),
+        Cursor::Selected { prompt, seek, .. } if !matches!(seek, Seek::Stale) => Some(prompt),
         _ if end => items.last(),
         _ => data.reading.as_ref(),
     };
