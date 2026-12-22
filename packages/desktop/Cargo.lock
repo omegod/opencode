@@ -2537,7 +2537,7 @@ source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50ea
 [[package]]
 name = "rune-base64"
 version = "0.1.0"
-source = "git+https://github.com/anomalyco/rune?rev=be9106a4ece0e1b6c0dcfface706f5f8272f8732#be9106a4ece0e1b6c0dcfface706f5f8272f8732"
+source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
 
 [[package]]
 name = "rune-brotli"
