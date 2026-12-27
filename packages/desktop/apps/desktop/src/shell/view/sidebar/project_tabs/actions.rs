@@ -37,7 +37,7 @@ pub(crate) fn actions(p: &Pal, home: bool, auto: bool, settings: bool) -> Vec<El
             }))
     };
     vec![
-        button("home", &ic::GRID_PLUS, t!("home.title"), Some(Bind::Home), home).on_press(|s: &mut App, tx: &mut Tx| {
+        button("home", &pinned_area::SESSIONS_STACK, t!("home.title"), Some(Bind::Home), home).on_press(|s: &mut App, tx: &mut Tx| {
             s.toggle_home(tx);
         }),
         button("new", &ic::EDIT, t!("command.session.new"), Some(Bind::TabNew), false)

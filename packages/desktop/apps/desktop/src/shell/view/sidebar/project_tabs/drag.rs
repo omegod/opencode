@@ -6,9 +6,10 @@ pub(super) const GAP: f32 = 4.0;
 const PITCH: f32 = HEIGHT + GAP;
 const SLOP: f32 = 4.0;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Project,
+    CustomGroup,
     Session,
 }
 
@@ -31,11 +32,45 @@ pub(super) struct Sort {
 
 impl Sort {
     fn start(s: &App, kind: Kind, id: &str) -> Option<Self> {
+        if let Kind::CustomGroup = kind {
+            let list = custom_groups::visible(s);
+            let from = list.iter().position(|g| g.section.id == id)?;
+            let height = |g: &custom_groups::Visible| {
+                if g.section.collapsed {
+                    0.0
+                } else {
+                    PITCH * g.uids.len() as f32
+                }
+            };
+            let reserve = height(&list[from]);
+            let mut y = 0.0;
+            let mut stops = Vec::new();
+            for (i, g) in list.iter().enumerate() {
+                let span = PITCH + height(g);
+                if i > from {
+                    y += span;
+                }
+                stops.push((g.section.id.clone(), y));
+                if i < from {
+                    y += span;
+                }
+            }
+            let origin = stops[from].1;
+            for (_, pos) in &mut stops {
+                *pos -= origin;
+            }
+            return Some(Self { stops, from, to: from, dy: 0.0, reserve });
+        }
         let list = groups(s);
         if let Kind::Session = kind {
             let (members, from) = list.into_iter().find_map(|g| {
                 let from = g.members.iter().position(|uid| uid == id)?;
                 Some((g.members, from))
+            }).or_else(|| {
+                custom_groups::visible(s).into_iter().find_map(|g| {
+                    let from = g.uids.iter().position(|uid| uid == id)?;
+                    Some((g.uids, from))
+                })
             })?;
             let stops = members.into_iter().enumerate()
                 .map(|(i, uid)| (uid, (i as f32 - from as f32) * PITCH))
@@ -103,6 +138,18 @@ impl Sort {
         } else {
             node
         }
+    }
+
+    fn custom_block(&self, node: El, id: &str, p: &Pal) -> El {
+        let Some(i) = self.stops.iter().position(|(gid, _)| gid == id) else { return node };
+        self.place(node, i, p)
+    }
+
+    fn row(&self, node: El, i: usize, p: &Pal) -> El {
+        if self.stops.get(i).is_none() {
+            return node;
+        }
+        self.place(node, i, p)
     }
 }
 
@@ -186,6 +233,79 @@ pub(super) fn block(s: &App, p: &Pal, g: &Group, gesture: &Gesture, motion: Spri
     )
 }
 
+pub(super) fn place_custom_block(node: El, id: &str, gesture: &Gesture, p: &Pal) -> El {
+    match gesture {
+        Gesture::Sorting(Kind::CustomGroup, sort) => sort.custom_block(node, id, p),
+        _ => node,
+    }
+}
+
+pub(super) fn custom_lifted(gesture: &Gesture, id: &str) -> bool {
+    match gesture {
+        Gesture::Sorting(Kind::CustomGroup, sort) => {
+            sort.stops.get(sort.from).is_some_and(|(from, _)| from == id)
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn place_custom_row(node: El, index: usize, uid: &str, gesture: &Gesture, p: &Pal) -> El {
+    match gesture {
+        Gesture::Sorting(Kind::Session, sort) if sort.stops.get(index).is_some_and(|(id, _)| id == uid) => {
+            sort.row(node, index, p)
+        }
+        _ => node,
+    }
+}
+
+fn finish(s: &mut App, event: Event, tx: &mut Tx) {
+    match s.kernel.slots.get_mut(&STATE).drag.step(event) {
+        Effect::None => return,
+        Effect::Animate => {}
+        Effect::Reorder(Kind::Project, from, to) => reorder(s, &from, &to),
+        Effect::Reorder(Kind::CustomGroup, from, to) => custom_groups::reorder(s, &from, &to),
+        Effect::Reorder(Kind::Session, uid, target) => {
+            let mut list = groups(s);
+            if let Some(g) = list.iter_mut().find(|g| g.members.contains(&uid)) {
+                let pos = |id: &str| g.members.iter().position(|u| u == id);
+                let (Some(i), Some(j)) = (pos(&uid), pos(&target)) else { return };
+                g.members.remove(i);
+                g.members.insert(j, uid);
+                s.kernel.slots.get_mut(&STATE).tabs = list.into_iter().flat_map(|g| g.members).collect();
+                save(s);
+            } else {
+                custom_groups::reorder_member(s, &uid, &target);
+            }
+        }
+    }
+    tx.animated();
+}
+
+pub(super) fn custom_group_drag(s: &mut App, id: &str, d: &mut rune::Drag, tx: &mut Tx) {
+    if tx.button() != rune::PointerButton::Primary {
+        return;
+    }
+    let id = id.to_owned();
+    let event = match d.phase {
+        rune::Phase::Down => Event::Down,
+        rune::Phase::Move => {
+            if matches!(s.kernel.slots.get(&STATE).drag, Gesture::Idle) {
+                if d.dy.abs() < SLOP {
+                    return;
+                }
+                let Some(sort) = Sort::start(s, Kind::CustomGroup, &id) else { return };
+                s.kernel.slots.get_mut(&STATE).drag.step(Event::Start(Kind::CustomGroup, sort));
+            }
+            Event::Move(d.dy)
+        }
+        rune::Phase::Up => Event::End {
+            cancelled: d.cancelled(),
+            at: tx.clock(),
+        },
+    };
+    finish(s, event, tx);
+}
+
 pub(super) fn draggable(id: String, node: El, kind: Kind, click: fn(&mut App, &str, &mut Tx)) -> El {
     let key = id.clone();
     node.on_press(move |s: &mut App, tx: &mut Tx| {
@@ -215,21 +335,6 @@ pub(super) fn draggable(id: String, node: El, kind: Kind, click: fn(&mut App, &s
                 at: tx.clock(),
             },
         };
-        match s.kernel.slots.get_mut(&STATE).drag.step(event) {
-            Effect::None => return,
-            Effect::Animate => {}
-            Effect::Reorder(Kind::Project, from, to) => reorder(s, &from, &to),
-            Effect::Reorder(Kind::Session, uid, target) => {
-                let mut list = groups(s);
-                let Some(g) = list.iter_mut().find(|g| g.members.contains(&uid)) else { return };
-                let pos = |id: &str| g.members.iter().position(|u| u == id);
-                let (Some(i), Some(j)) = (pos(&uid), pos(&target)) else { return };
-                g.members.remove(i);
-                g.members.insert(j, uid);
-                s.kernel.slots.get_mut(&STATE).tabs = list.into_iter().flat_map(|g| g.members).collect();
-                save(s);
-            }
-        }
-        tx.animated();
+        finish(s, event, tx);
     })
 }

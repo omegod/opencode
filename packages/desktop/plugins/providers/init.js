@@ -10,7 +10,12 @@ module.exports = plugin.defineWindow((ctx) => {
     const i18n = ctx.GetService("I18n");
     const signal = ctx.CreateSignal();
     const tr = (en, zh) => i18n.Locale().id.startsWith("zh") ? zh : en;
-    const editor = (value) => ctx.CreateEditor(String(value ?? ""));
+    const editor = (value) => {
+        const text = String(value ?? "");
+        const field = ctx.CreateEditor(text);
+        if (field.Text() !== text) field.SetText(text);
+        return field;
+    };
     const text = (field) => field.Text().trim();
     const packages = {
         compatible: "@ai-sdk/openai-compatible",
@@ -41,7 +46,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         return {
             options: { reasoningEffort: "high" },
-            modalities: { input: ["text"], output: ["text"] },
+            modalities: { input: ["text", "image"], output: ["text"] },
             variants: { high: { reasoningEffort: "high" } },
         };
     }
@@ -73,7 +78,7 @@ module.exports = plugin.defineWindow((ctx) => {
             id: editor(id),
             name: editor(entry?.name ?? ""),
             expanded: false,
-            context: editor(String(entry?.limit?.context ?? 200000)),
+            context: editor(String(entry?.limit?.context ?? 300000)),
             output: editor(String(entry?.limit?.output ?? 16000)),
             fields: Object.entries(values).map(([key, value]) => pair(key, JSON.stringify(value))),
         };
@@ -469,9 +474,9 @@ module.exports = plugin.defineWindow((ctx) => {
             },
         });
         const api = f.protocol === "anthropic" || f.command === "anthropic" ? "Anthropic" : "OpenAI";
-        const title = f.phase === "form" || !f.command.startsWith("edit:")
-            ? tr(`Custom ${api} provider`, `自定义 ${api} 提供商`)
-            : tr("Custom provider", "自定义提供商");
+        const title = f.command.startsWith("edit:")
+            ? tr("Custom provider", "自定义提供商")
+            : tr(`Custom ${api} provider`, `自定义 ${api} 提供商`);
         const header = ui.row({ key: "header", w: "full", h: 46, px: 14, align: "center", gap: 8 }, [
             icon("back", "arrow-left", tr("Back", "返回"), dismiss),
             ui.icon("providers", { size: 16, color: "icon-weak" }),

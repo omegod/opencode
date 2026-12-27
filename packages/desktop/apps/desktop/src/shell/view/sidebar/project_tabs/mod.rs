@@ -3,9 +3,10 @@ use super::*;
 use crate::projects::ProjectsHost;
 use crate::tabs::pins;
 use opencode_kit::servers::ServerKey;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod actions;
+pub(crate) mod custom_groups;
 mod drag;
 mod menu;
 mod pinned;
@@ -104,7 +105,17 @@ fn groups(s: &App) -> Vec<Group> {
         .collect();
     let mut index = HashMap::new();
     let mut list = Vec::<Group>::new();
-    for tab in s.tabs.iter().filter(|t| s.tab_in_strip(t) && !pins::holds(s, t)) {
+    let section_members: HashSet<String> = crate::tabs::sections::state(s)
+        .doc
+        .sections
+        .iter()
+        .flat_map(|section| section.members.iter().cloned())
+        .collect();
+    for tab in s
+        .tabs
+        .iter()
+        .filter(|t| s.tab_in_strip(t) && !pins::holds(s, t) && !section_members.contains(t.uid_str()))
+    {
         let face = crate::view::tab_strip::face(s, tab);
         let root = face.project.map_or(face.dir, |p| p.directory.as_str());
         let key = format!("{}\n{root}", tab.server.as_str());
@@ -159,6 +170,7 @@ fn reorder(s: &mut App, from: &str, to: &str) {
 
 pub(crate) fn order(s: &App) -> Vec<String> {
     let mut out = pinned::order(s);
+    out.extend(custom_groups::order(s));
     for g in groups(s) {
         if !folded(s, &format!("{SERVER}{}", g.server.as_str())) && !folded(s, &g.id) {
             out.extend(g.members);
@@ -185,6 +197,7 @@ pub(super) fn view(s: &App, p: &Pal, top: f32, peek: bool) -> El {
         .pb(12.0 + gesture.reserve())
         .motion(motion);
     let mut items = pinned::append(s, p, items);
+    items = custom_groups::append(s, p, items, gesture, motion);
     let list = groups(s);
     let registry: Vec<_> = crate::servers::registry::visible(s).into_iter().map(|e| e.key()).collect();
     // With zero or one server represented, the single heading offers every server's projects.

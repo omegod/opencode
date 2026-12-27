@@ -628,7 +628,9 @@ pub fn window_left(s: &mut App, tx: &mut Tx) {
 
 fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let active = on(s);
-    let named = active || in_recent(s);
+    // The classic grouped sidebar lives outside the official section list but shares its
+    // document and inline naming; keep naming alive while it is showing.
+    let named = active || in_recent(s) || s.settings.group_tabs_by_project == Some(true);
     let mut changed = false;
     if !active {
         {

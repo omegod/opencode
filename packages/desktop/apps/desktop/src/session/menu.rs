@@ -135,7 +135,12 @@ pub(super) fn pin_menu_extra(s: &App, server: &ServerKey, id: &str) -> Vec<Line>
 pub(super) fn tab_menu_extra(s: &App, uid: &str) -> Vec<Line> {
     // Experimental › Snooze tabs adds its submenu after the others.
     let snooze = crate::tabs::snooze::menu_lines(s, uid);
-    let mut out = crate::view::sidebar::sections::tab_menu_lines(s, uid);
+    let custom = crate::view::sidebar::project_tabs::custom_groups::active(s);
+    let mut out = if custom {
+        crate::view::sidebar::project_tabs::custom_groups::tab_menu_lines(s, uid)
+    } else {
+        crate::view::sidebar::sections::tab_menu_lines(s, uid)
+    };
     if let Some(t) = s.tab(uid)
         && !t.is_draft()
     {
@@ -316,6 +321,11 @@ impl SessionMenuHost for App {
         if let Some(t) = self.tab(uid)
             && !t.is_draft()
             && crate::tabs::pins::run_menu(self, &t.server.clone(), &t.id.clone(), menu_id, tx)
+        {
+            return true;
+        }
+        if crate::view::sidebar::project_tabs::custom_groups::active(self)
+            && crate::view::sidebar::project_tabs::custom_groups::run_tab_menu(self, uid, menu_id, tx)
         {
             return true;
         }

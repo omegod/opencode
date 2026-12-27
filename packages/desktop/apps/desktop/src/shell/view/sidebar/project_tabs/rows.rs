@@ -145,36 +145,20 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
                     .unwrap_or(""),
             )
         });
+    let target = tab.map(|t| crate::view::tab_strip::target(s, t));
+    let editing = target.as_ref().and_then(|target| crate::session_menu_view::field(s, p, target, ROW));
+    let is_editing = editing.is_some();
     let active = !s.settings_open() && s.current_tab_str() == Some(uid.as_str());
-    let end_min = if pin.is_some() { 42.0 } else { 20.0 };
+    let end_min = 20.0;
     let hovered = title_hovered(s, &uid);
-    let mut controls = row().gap(2.0).center_y();
-    if let Some(r) = pin.clone() {
-        controls = controls.child(
-            button(
-                p,
-                "unpin",
-                t!("sidebar.recent.unpin"),
-                &crate::shell::navigation::row_actions::PIN,
-            )
-            .on_press(move |s: &mut App, tx: &mut Tx| {
-                pins::update(s, |doc| doc.unpin(&r));
-                if s.tab(&r.uid()).is_none()
-                    && crate::servers::runtime::with_server(s, &r.server, |s| s.open_in_background(&r.session_id)).is_none()
-                {
-                    pins::open_pin(s, &r, tx);
-                }
-            }),
-        );
-    }
     let close = uid.clone();
     let pinned = pin.clone();
-    controls = controls.child(button(p, "close", t!("common.closeTab"), &ic::XMARK_SMALL).on_press(
-        move |s: &mut App, tx: &mut Tx| match &pinned {
+    let controls = row().gap(2.0).center_y().child(
+        button(p, "close", t!("common.closeTab"), &ic::XMARK_SMALL).on_press(move |s: &mut App, tx: &mut Tx| match &pinned {
             Some(r) => pins::close(s, r, tx),
             None => s.close_tab(&close, tx),
-        },
-    ));
+        }),
+    );
     let status = match &pin {
         Some(r) => pins::status_of_tab(s, r, tab, None),
         None => tab.and_then(|t| s.tab_status_of(t)),
@@ -217,7 +201,10 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
                     .then(|| session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)),
             ),
         )
-        .child(session_title(s, p, &uid, title, end_min))
+        .child(match editing {
+            Some(field) => row().key("title").grow(1.0).shrink().min_w(0.0).child(field),
+            None => session_title(s, p, &uid, title.clone(), end_min),
+        })
         .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| {
             let hovered = &mut s.kernel.slots.get_mut(&STATE).hovered;
             if inside {
@@ -227,7 +214,7 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
             }
             tx.animated();
         })
-        .child(
+        .children((!is_editing).then(|| {
             row()
                 .key(format!("project-end-{uid}"))
                 .center()
@@ -239,13 +226,20 @@ pub(super) fn session(s: &App, p: &Pal, uid: String, pin: Option<PinRef>) -> El 
                     Some(0.0),
                     Some(0.0),
                     None,
-                ))),
-        )
-        .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
+                )))
+        }));
+    let item = if is_editing {
+        item
+    } else {
+        item.on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
             if let Some(target) = s.tab(&context).map(|t| crate::view::tab_strip::target(s, t)) {
                 crate::session_menu::open(s, target, press, tx);
             }
-        });
+        })
+    };
+    if is_editing {
+        return item;
+    }
     if let Some(r) = pin {
         return item.on_press(move |s: &mut App, tx: &mut Tx| pins::open_pin(s, &r, tx));
     }
