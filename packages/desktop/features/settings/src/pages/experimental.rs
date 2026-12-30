@@ -110,6 +110,8 @@ pub const PREFERENCES: &[PreferenceRow] = &[
             host.sync_tab_layout(tx);
         }).keywords("group tabs by project sidebar"),
     exp_switch("settings-unified-search", "unified-search-switch", key!("rune.settings.experimental.row.unifiedSearch.title"), key!("rune.settings.experimental.row.unifiedSearch.description"), Settings::unified_search, |x, on| x.unified_search = Some(on), "unified search palette sessions projects commands archived tabs filter"),
+    exp_switch("settings-home-folder", "home-folder-switch", key!("rune.settings.experimental.row.homeFolder.title"), key!("rune.settings.experimental.row.homeFolder.description"), Settings::home_folder, |x, on| x.home_folder = Some(on), "home folder directory no project default new session pin"),
+    exp_switch("settings-sidebar-needs-attention", "sidebar-needs-attention-switch", key!("rune.settings.experimental.row.sidebarNeedsAttention.title"), key!("rune.settings.experimental.row.sidebarNeedsAttention.description"), |s| s.new_navigation.needs_attention_only, |x, on| x.new_navigation.needs_attention_only = on, "sidebar unread needs attention status group recent ordering"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
 ];
