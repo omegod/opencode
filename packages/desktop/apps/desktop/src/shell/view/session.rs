@@ -350,7 +350,6 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .min_h(0.0)
         .w_full()
         .children(header_overlay)
-        .children(displayed.and_then(|sid| crate::message_nav::outline::view(s, p, sid, content_w)))
         .on_wheel(|s: &mut App, _, _| { crate::message_nav::outline::cancel(s); false })
         .child(transcript_wrap.child(content));
     // In the narrow layout the wide sticky header (which hosts `find-bar`) is hidden, so mount
@@ -379,7 +378,9 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         })
         .children(narrow_find)
         .child(timeline_stack)
-        .child(composer_dock_with(s, p, composer_hash));
+        .child(composer_dock_with(s, p, composer_hash))
+        // Anchor to the whole page so attachments and multiline input never shift the rail.
+        .children(displayed.and_then(|sid| crate::message_nav::outline::view(s, p, sid, page_key)));
     if *s.diag.debug {
         col()
             .key("session-debug-wrap")

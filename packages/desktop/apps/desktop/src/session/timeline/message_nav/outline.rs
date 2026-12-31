@@ -259,11 +259,14 @@ fn preview(messages: &[Message], id: &str) -> Option<Preview> {
     Some(Preview { question, answer })
 }
 
-pub(crate) fn view(s: &App, p: &Pal, sid: &str, width: f32) -> Option<El> {
+pub(crate) fn view(s: &App, p: &Pal, sid: &str, page_key: &'static str) -> Option<El> {
     if !s.settings.conversation_outline.unwrap_or(false) { return None; }
     let nav = s.message_nav();
-    let [_, top, w, height] = nav.page.get()?;
-    if w < 864.0 || w < width + 64.0 { return None; }
+    let [_, top, w, height] = rune::memo::window_layout(page_key).or_else(|| nav.page.get())?;
+    // Leave the full rail hit area outside the centered composer.
+    let inset = 12.0;
+    let rail_width = 36.0;
+    if w < 864.0 || w < session_view::style::dock_w() + 2.0 * (inset + rail_width) { return None; }
     let data = s.kernel.slots.get(&SLOT);
     if data.session != sid { return None; }
     let transcript = s.transcript(sid)?;
@@ -352,9 +355,13 @@ pub(crate) fn view(s: &App, p: &Pal, sid: &str, width: f32) -> Option<El> {
             .children(seeking.then(|| el().size(5.0, 5.0).radius(2.5).fill(p.accent)));
         body = body.child(row().key(key).w_full().h(10.0).child(button));
     }
-    let viewport = col().w_full().h(count as f32 * 10.0 + 8.0).shrink().min_h(0.0);
+    let viewport = col().w_full().h(count as f32 * 10.0 + 8.0).shrink().min_h(0.0)
+        .scroll_fade(rune::ScrollFade::feather(24.0).blur(2.0))
+        .scroll_margin(24.0);
     let scroll = opencode_ui::scroller::scroller("outline-scroll");
     let rail = if end { scroll.stick_bottom() } else { scroll }.hidden(viewport, body);
-    Some(col().key("outline").pin(Some(12.0), Some(0.0), None, Some(0.0)).w(36.0).py(48.0)
-        .justify_center().paint_order(2).child(rail).children(preview_card))
+    Some(col().key("outline").pin(Some(inset), Some(0.0), None, Some(0.0)).w(rail_width)
+        .justify_center().paint_order(2)
+        .child(col().w_full().h_frac(0.6).min_h(0.0).justify_center().child(rail))
+        .children(preview_card))
 }

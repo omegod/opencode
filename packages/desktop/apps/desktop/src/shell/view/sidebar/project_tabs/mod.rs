@@ -193,6 +193,7 @@ pub(super) fn view(s: &App, p: &Pal, top: f32, peek: bool) -> El {
     let items = col()
         .key("project-items")
         .w_full()
+        .pr(GAP_ROOM)
         .gap(drag::GAP)
         .pb(12.0 + gesture.reserve())
         .motion(motion);
@@ -222,8 +223,9 @@ pub(super) fn view(s: &App, p: &Pal, top: f32, peek: bool) -> El {
     }
     let scroll = session_view::scroller::scroller("fork-project-scroll").build::<App>(
         p,
+        // Extend the viewport into the sidebar gap while keeping the rows at their original width.
         col()
-            .w_full()
+            .mr(-GAP_ROOM)
             .grow(1.0)
             .shrink()
             .min_h(0.0)
